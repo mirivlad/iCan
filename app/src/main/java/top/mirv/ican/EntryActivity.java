@@ -9,12 +9,12 @@ final public class EntryActivity extends Activity {
     double number(EditText e,double min,double max){double x=Double.parseDouble(e.getText().toString().trim().replace(',','.'));if(!Double.isFinite(x)||x<min||x>max)throw new IllegalArgumentException();return x;}
     @Override public void onCreate(Bundle b){super.onCreate(b);
         String key=getIntent().getStringExtra("key");Actions.Item i=Actions.get(this,key);if(i==null||!i.enabled()||!i.input()){finish();return;}
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,0,pad,0);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,0,pad,0);
         String kind=i.kind();EditText a=field(l,switch(kind){case "bp"->"Верхнее давление, мм рт. ст.";case "med"->"Название";case "glucose"->"Сахар, ммоль/л";case "weight"->"Вес, кг";case "pulse"->"Ударов в минуту";case "sleep"->"Часы сна";default->"Оценка 1–10";},!kind.equals("med"));
         EditText second=kind.equals("bp")?field(l,"Нижнее давление, мм рт. ст.",true):kind.equals("med")?field(l,"Фактически принятая доза",false):null;
         EditText third=kind.equals("bp")?field(l,"Пульс, уд/мин (необязательно)",true):null;
         AlertDialog d=new AlertDialog.Builder(this).setTitle(i.icon()+" "+i.name()).setView(l).setNegativeButton("Отмена",(di,w)->finish()).setPositiveButton("Записать",null).setOnCancelListener(di->finish()).create();
-        d.setOnShowListener(v->d.getButton(-1).setOnClickListener(w->{try{
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{
             Double x=null,y=null,z=null;String note="";
             if(kind.equals("med")){String name=a.getText().toString().trim(),dose=second.getText().toString().trim();if(name.isEmpty()||dose.isEmpty())throw new IllegalArgumentException();note=name+" — "+dose;}
             else if(kind.equals("bp")){x=number(a,1,400);y=number(second,1,400);if(x<y||x!=Math.rint(x)||y!=Math.rint(y))throw new IllegalArgumentException();if(!third.getText().toString().trim().isEmpty()){z=number(third,1,350);if(z!=Math.rint(z))throw new IllegalArgumentException();}}
