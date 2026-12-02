@@ -7,8 +7,8 @@ android {
         minSdk 26
         testInstrumentationRunner "top.mirv.ican.DashboardInstrumentation"
         targetSdk 35
-        versionCode 12
-        versionName '0.6.0-alpha02'
+        versionCode 13
+        versionName '0.6.0-alpha03'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

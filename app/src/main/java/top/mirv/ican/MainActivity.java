@@ -34,9 +34,9 @@ public final class MainActivity extends Activity {
     private final DateTimeFormatter stamp=DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     @Override public void onCreate(Bundle state) {
         palette();if(dark)setTheme(android.R.style.Theme_Material_NoActionBar);super.onCreate(state); store=new Store(this); prefs=getSharedPreferences("settings",MODE_PRIVATE);
-        if(state!=null){tab=state.getInt("tab",0);settingsPage=state.getString("settingsPage","");ArrayList<String> k=state.getStringArrayList("draftKeys");int[] w=state.getIntArray("draftWidths"),h=state.getIntArray("draftHeights");if(k!=null&&w!=null&&h!=null&&w.length==k.size()&&h.length==k.size()){draft=new DashboardDraft(k);for(int i=0;i<k.size();i++)draft.resize(k.get(i),w[i],h[i]);editing=true;tab=0;}} render();
+        if(state!=null){tab=state.getInt("tab",0);settingsPage=state.getString("settingsPage","");ArrayList<String> k=state.getStringArrayList("draftKeys");int[] w=state.getIntArray("draftWidths"),h=state.getIntArray("draftHeights");if(k!=null&&w!=null&&h!=null&&w.length==k.size()&&h.length==k.size()){draft=new DashboardDraft(k);for(int i=0;i<k.size();i++)draft.resize(k.get(i),w[i],h[i]);draft.restore(state.getString("draftRows",""));editing=true;tab=0;}} render();
     }
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);out.putString("settingsPage",settingsPage);if(editing&&draft!=null){out.putStringArrayList("draftKeys",new ArrayList<>(draft.keys));int[] w=new int[draft.keys.size()],h=w.clone();for(int i=0;i<w.length;i++){w[i]=draft.width(draft.keys.get(i));h[i]=draft.height(draft.keys.get(i));}out.putIntArray("draftWidths",w);out.putIntArray("draftHeights",h);}}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);out.putString("settingsPage",settingsPage);if(editing&&draft!=null){out.putStringArrayList("draftKeys",new ArrayList<>(draft.keys));int[] w=new int[draft.keys.size()],h=w.clone();for(int i=0;i<w.length;i++){w[i]=draft.width(draft.keys.get(i));h[i]=draft.height(draft.keys.get(i));}out.putIntArray("draftWidths",w);out.putIntArray("draftHeights",h);out.putString("draftRows",draft.encode());}}
     @Override protected void onResume(){super.onResume();active=new java.lang.ref.WeakReference<>(this);if(store!=null){render();Quick.scheduleAll(this);timer.post(tick);if(!editing)Updater.check(this,false);}}
     @Override protected void onPause(){super.onPause();if(active.get()==this)active.clear();timer.removeCallbacks(tick);}
     void permission(){if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},50);}
@@ -144,7 +144,7 @@ public final class MainActivity extends Activity {
     }
     DashboardDraft currentLayout(){
         DashboardDraft d=new DashboardDraft(Actions.homeOrder(this));
-        for(String k:d.keys)d.resize(k,Actions.span(this,k),prefs.getInt("height6_"+k,0));return d;
+        for(String k:d.keys)d.resize(k,Actions.span(this,k),prefs.getInt("height6_"+k,0));d.restore(prefs.getString("dashboard_rows_v2",""));return d;
     }
     void beginEdit(){if(editing)return;draft=currentLayout();editing=true;tab=0;settingsPage="";render();}
     void cancelEdit(){editing=false;draft=null;render();}
@@ -155,11 +155,11 @@ public final class MainActivity extends Activity {
         for(String k:all)edit.putBoolean("home_hidden_"+k,!draft.keys.contains(k));
         for(String k:draft.keys)edit.putInt("width6_"+k,draft.width(k)).putInt("height6_"+k,draft.height(k));
         List<String> order=new ArrayList<>(draft.keys);for(String k:all)if(!order.contains(k))order.add(k);
-        edit.putString("action_order",String.join(",",order)).apply();editing=false;draft=null;Quick.refresh(this);render();
+        edit.putString("dashboard_rows_v2",draft.encode()).putString("action_order",String.join(",",order)).apply();editing=false;draft=null;Quick.refresh(this);render();
     }
     void overview(){
         interval=null;
-        if(editing)line(body,"Удерживай карточку для перемещения. Потяни за угол, чтобы изменить размер.",14,MUTED,false);
+        if(editing)line(body,"Перетащи на карточку для обмена. На край — для добавления в строку, между рядами — для новой строки.",14,MUTED,false);
         else line(body,"Сегодня, "+today().format(DateTimeFormatter.ofPattern("d MMMM",new Locale("ru","RU"))),14,MUTED,true);
         DashboardDraft layout=editing&&draft!=null?draft:currentLayout();
         DashboardLayout grid=new DashboardLayout(this,layout,editing,mainScroll,new DashboardLayout.Host(){
@@ -175,10 +175,10 @@ public final class MainActivity extends Activity {
     }
     void editOptions(String key){
         if(!editing||draft==null)return;
-        String[] names={"Уже","Шире","Выше (размер)","Ниже (размер)","Переместить назад","Переместить вперёд","Убрать с экрана"};
+        String[] names={"Уже","Шире","Выше (размер)","Ниже (размер)","Обмен с предыдущей","Обмен со следующей","Убрать с экрана","Отдельная строка"};
         new AlertDialog.Builder(this).setTitle(Actions.title(this,key)).setItems(names,(d,i)->{
             int w=draft.width(key),h=draft.height(key),pos=draft.keys.indexOf(key),wi=0;for(int j=0;j<DashboardDraft.WIDTHS.length;j++)if(DashboardDraft.WIDTHS[j]==w)wi=j;
-            switch(i){case 0->draft.resize(key,DashboardDraft.WIDTHS[Math.max(0,wi-1)],h);case 1->draft.resize(key,DashboardDraft.WIDTHS[Math.min(DashboardDraft.WIDTHS.length-1,wi+1)],h);case 2->draft.resize(key,w,h+1);case 3->draft.resize(key,w,h-1);case 4->{if(pos>0)draft.move(key,draft.keys.get(pos-1));}case 5->{if(pos+1<draft.keys.size())draft.move(key,draft.keys.get(pos+1));}case 6->draft.remove(key);}
+            switch(i){case 0->draft.resize(key,DashboardDraft.WIDTHS[Math.max(0,wi-1)],h);case 1->draft.resize(key,DashboardDraft.WIDTHS[Math.min(DashboardDraft.WIDTHS.length-1,wi+1)],h);case 2->draft.resize(key,w,h+1);case 3->draft.resize(key,w,h-1);case 4->{if(pos>0)draft.move(key,draft.keys.get(pos-1));}case 5->{if(pos+1<draft.keys.size())draft.move(key,draft.keys.get(pos+1));}case 6->draft.remove(key);case 7->draft.newRow(key,draft.rows().size());}
             render();}).setNegativeButton("Закрыть",null).show();
     }
     void homeCatalog(){
@@ -420,7 +420,7 @@ public final class MainActivity extends Activity {
         c=card("Приватность");line(c,"Наблюдения остаются на устройстве. Интернет используется только для проверки и загрузки обновлений GitHub. Экспорт CSV не шифруется.",15,INK,false);action(c,"Экспорт CSV",this::export,false);action(c,"Импорт CSV (пустой журнал)",this::importCsv,false);
             }
             case "О приложении" -> {
-        c=card("О приложении");line(c,"iCan 0.6.0-alpha02",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
+        c=card("О приложении");line(c,"iCan 0.6.0-alpha03",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
             }
             case "Внешний вид" -> {
                 c=card("Тема");

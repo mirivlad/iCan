@@ -36,12 +36,16 @@ public final class DashboardInstrumentation extends Instrumentation {
             });waitForIdleSync();
             runOnMainSync(()->{
                 DashboardLayout g=grid(a.getWindow().getDecorView());check(g.model.resize("smoke",4,1),"Resize");
-                check(g.model.move("coffee","smoke"),"Reorder");g.requestLayout();click(a,"Убрать Кофе с экрана");
+                check(g.model.move("coffee","smoke"),"Swap");
+                check(g.model.rows().get(0).equals(Arrays.asList("coffee","smoke")),"Exact swap");
+                check(g.model.width("coffee")==4&&g.model.width("smoke")==2,"Slot sizes preserved");
+                check(g.model.height("coffee")==1,"Slot height preserved");
+                g.requestLayout();click(a,"Убрать Кофе с экрана");
                 click(a,"Сохранить раскладку");
             });waitForIdleSync();
             runOnMainSync(()->{
                 DashboardLayout g=grid(a.getWindow().getDecorView());check(!g.edit&&!g.model.keys.contains("coffee"),"Save hide");
-                check(g.model.width("smoke")==4&&g.model.height("smoke")==1,"Save dimensions");
+                check(g.model.width("smoke")==6&&g.model.height("smoke")==0,"Remaining slot fills its row");
                 check(Actions.available(c,"coffee"),"Hidden tracker still enabled");
                 for(String k:g.model.keys){check(g.boxes.get(k).width()>0&&g.boxes.get(k).height()>0,"Nonempty "+k);}
                 a.finish();
