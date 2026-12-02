@@ -218,14 +218,29 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Какие дни записаны полностью?").setMultiChoiceItems(names,checked,(d,i,on)->checked[i]=on).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{for(int i=0;i<size;i++)markComplete(dates.get(i),checked[i]);render();}).show();
     }
     void smokeSettings(){
-        LinearLayout l=form();EditText brand=field(l,"Марка (необязательно)",prefs.getString("smoke_brand",""),false),pack=field(l,"Цена пачки",Double.toString(prefs.getFloat("pack_price",prefs.getFloat("price",0)*20)),true),size=field(l,"Сигарет в пачке",Integer.toString(prefs.getInt("pack_size",20)),true),base=field(l,"До сокращения, сигарет в день",Integer.toString(baseline()),true),goal=field(l,"Цель, сигарет в день",Integer.toString(target()),true),cur=field(l,"Валюта",prefs.getString("currency","₽"),false);
+        LinearLayout l=form();
+        line(l,"Цена и исходное потребление используются для расчёта расходов и экономии.",14,MUTED,false);
+        EditText brand=field(l,"Марка сигарет (необязательно)",prefs.getString("smoke_brand",""),false);
+        EditText cur=field(l,"Валюта (например, ₽)",prefs.getString("currency","₽"),false);
+        EditText pack=field(l,"Цена одной пачки",Double.toString(prefs.getFloat("pack_price",prefs.getFloat("price",0)*20)),true);
+        EditText size=field(l,"Количество сигарет в пачке, шт.",Integer.toString(prefs.getInt("pack_size",20)),true);
+        EditText base=field(l,"Обычное потребление до сокращения, шт./сутки",Integer.toString(baseline()),true);
+        EditText goal=field(l,"Желаемое потребление, шт./сутки",Integer.toString(target()),true);
+        line(l,"Цель 0 означает полный отказ. Можно поставить промежуточную цель.",13,MUTED,false);
         dialog("Курение и экономия",l,()->{double pp=value(pack,0,10000000),ps=value(size,1,1000),bs=value(base,1,1000),g=value(goal,0,1000);String u=cur.getText().toString().trim();if(ps!=Math.rint(ps)||bs!=Math.rint(bs)||g!=Math.rint(g)||g>bs||u.isEmpty()||u.length()>10)throw new IllegalArgumentException();
             prefs.edit().putString("smoke_brand",brand.getText().toString().trim()).putFloat("pack_price",(float)pp).putInt("pack_size",(int)ps).putInt("baseline",(int)bs).putInt("smoke_target",(int)g).putString("currency",u).apply();render();});
     }
-    EditText field(LinearLayout l,String hint,String value,boolean numeric){EditText e=new EditText(this);e.setHint(hint);e.setText(value);e.setSingleLine(true);if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);l.addView(e);return e;}
+    EditText field(LinearLayout l,String hint,String value,boolean numeric){
+        LinearLayout group=vertical();group.setPadding(0,dp(9),0,dp(2));l.addView(group);
+        TextView caption=label(hint,15,INK,true);group.addView(caption);
+        EditText e=new EditText(this);e.setId(View.generateViewId());caption.setLabelFor(e.getId());
+        e.setText(value);e.setSingleLine(true);e.setTextSize(17);if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        group.addView(e,new LinearLayout.LayoutParams(-1,-2));return e;
+    }
     LinearLayout form(){LinearLayout l=vertical();l.setPadding(dp(20),dp(8),dp(20),dp(8));return l;}
-    double value(EditText e,double min,double max){double x=Double.parseDouble(e.getText().toString().trim().replace(',','.'));if(!Double.isFinite(x)||x<min||x>max)throw new IllegalArgumentException();return x;}
-    void dialog(String title,LinearLayout form,Runnable commit){AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setView(form).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{commit.run();d.dismiss();}catch(IllegalArgumentException ex){Toast.makeText(this,"Проверьте введённые значения",Toast.LENGTH_LONG).show();}}));d.show();}
+    double value(EditText e,double min,double max){double x;try{x=Double.parseDouble(e.getText().toString().trim().replace(',','.'));}catch(NumberFormatException ex){e.setError("Введите число");e.requestFocus();throw ex;}if(!Double.isFinite(x)||x<min||x>max){e.setError("Допустимый диапазон: "+n(min)+"–"+n(max));e.requestFocus();throw new IllegalArgumentException();}return x;}
+    ScrollView scrollForm(LinearLayout content){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);return scroll;}
+    void dialog(String title,LinearLayout form,Runnable commit){AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setView(scrollForm(form)).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{commit.run();d.dismiss();}catch(IllegalArgumentException ex){Toast.makeText(this,"Проверьте введённые значения",Toast.LENGTH_LONG).show();}}));d.show();}
     void bpDialog(){LinearLayout l=form();EditText a=field(l,"Верхнее давление","",true),b=field(l,"Нижнее давление","",true),c=field(l,"Пульс","",true);dialog("Давление и пульс",l,()->{double x=value(a,1,400),y=value(b,1,400),z=value(c,1,350);if(x<y||x!=Math.rint(x)||y!=Math.rint(y)||z!=Math.rint(z))throw new IllegalArgumentException();save("bp",x,y,z,"");});}
     void medDialog(){LinearLayout l=form();EditText a=field(l,"Название препарата","",false),b=field(l,"Принятая доза и единицы","",false);dialog("Фактический приём",l,()->{String name=a.getText().toString().trim(),dose=b.getText().toString().trim();if(name.isEmpty()||dose.isEmpty())throw new IllegalArgumentException();save("med",null,null,null,name+" — "+dose);});}
     void numericDialog(String title,String hint,String kind,double min,double max){LinearLayout l=form();EditText a=field(l,hint,"",true);dialog(title,l,()->save(kind,value(a,min,max),null,null,""));}
@@ -250,7 +265,7 @@ public final class MainActivity extends Activity {
         action(c,"Проверить обновления",()->Updater.check(this,true),false);
         if(new File(getCacheDir(),"update.apk").isFile())action(c,"Установить скачанное обновление",()->Updater.install(this),false);
         c=card("Приватность");line(c,"Наблюдения остаются на устройстве. Интернет используется только для проверки и загрузки обновлений GitHub. Экспорт CSV не шифруется.",15,INK,false);action(c,"Экспорт CSV",this::export,false);action(c,"Импорт CSV (пустой журнал)",this::importCsv,false);
-        c=card("О приложении");line(c,"iCan 0.4.0-alpha01",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
+        c=card("О приложении");line(c,"iCan 0.4.0-alpha02",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
     }
     void templates(){
         List<Actions.Item> items=Actions.all(this);LinearLayout l=form();
@@ -260,10 +275,10 @@ public final class MainActivity extends Activity {
     }
     void customEdit(Actions.Item old){
         LinearLayout l=form();EditText name=field(l,"Название",old==null?"":old.name(),false),icon=field(l,"Иконка / эмодзи",old==null?"🍽":old.icon(),false);
-        Spinner type=new Spinner(this);type.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Еда","Вода (мл)"}));type.setSelection(old!=null&&old.kind().equals("water")?1:0);type.setEnabled(old==null);l.addView(type);
+        line(l,"Тип действия",15,INK,true);Spinner type=new Spinner(this);type.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Еда","Вода (мл)"}));type.setSelection(old!=null&&old.kind().equals("water")?1:0);type.setEnabled(old==null);l.addView(type);
         EditText amount=field(l,"Объём воды за нажатие, мл",old!=null&&old.kind().equals("water")?Double.toString(old.amount()):"250",true);
-        type.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){amount.setVisibility(pos==1?View.VISIBLE:View.GONE);}public void onNothingSelected(AdapterView<?> p){}});
-        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(old==null?"Новое действие":"Настроить действие").setView(l).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null);
+        type.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){((View)amount.getParent()).setVisibility(pos==1?View.VISIBLE:View.GONE);}public void onNothingSelected(AdapterView<?> p){}});
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(old==null?"Новое действие":"Настроить действие").setView(scrollForm(l)).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null);
         if(old!=null&&old.custom())builder.setNeutralButton("Удалить",(d,w)->{Actions.delete(this,old);Quick.refresh(this);render();});
         AlertDialog d=builder.create();d.setOnShowListener(v->d.getButton(-1).setOnClickListener(w->{try{String n=name.getText().toString().trim(),ic=icon.getText().toString().trim();if(n.isEmpty()||n.length()>80||ic.isEmpty()||ic.length()>12)throw new IllegalArgumentException();String kind=type.getSelectedItemPosition()==1?"water":"food";double a=kind.equals("water")?value(amount,1,10000):1;
             Actions.put(this,new Actions.Item(old==null?"custom_"+UUID.randomUUID().toString().replace("-",""):old.key(),n,ic,kind,a,kind.equals("water")?"мл":"",old==null||old.enabled()));Quick.refresh(this);d.dismiss();render();
@@ -271,8 +286,8 @@ public final class MainActivity extends Activity {
     }
     void medEdit(Meds.Med old){
         LinearLayout l=form();EditText name=field(l,"Название",old==null?"":old.name(),false),dose=field(l,"Доза (как назначено)",old==null?"":old.dose(),false);
-        TimePicker clock=new TimePicker(this);clock.setIs24HourView(true);clock.setHour(old==null?7:old.hour());clock.setMinute(old==null?0:old.minute());l.addView(clock);
-        EditText repeat=field(l,"Повтор через минут",old==null?"30":Integer.toString(old.repeat()),true);
+        line(l,"Время ежедневного приёма",15,INK,true);TimePicker clock=new TimePicker(this);clock.setIs24HourView(true);clock.setHour(old==null?7:old.hour());clock.setMinute(old==null?0:old.minute());l.addView(clock);
+        EditText repeat=field(l,"Повтор напоминания через, мин.",old==null?"30":Integer.toString(old.repeat()),true);
         ScrollView sc=new ScrollView(this);sc.addView(l);
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(old==null?"Добавить лекарство":"Настройка лекарства").setView(sc).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null);
         if(old!=null)builder.setNeutralButton("Удалить",(di,w)->new AlertDialog.Builder(this).setTitle("Удалить расписание?").setMessage("История приёма останется.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,x)->{Quick.cancel(this,old.id());Meds.delete(this,old.id());Quick.refresh(this);render();}).show());
