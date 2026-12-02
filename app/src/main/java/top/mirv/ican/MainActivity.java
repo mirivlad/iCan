@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private TextView interval; private boolean editing; private int statsDays=7; private String statsMetric="all";
     private final Runnable tick=new Runnable(){public void run(){if(tab==0&&interval!=null)updateInterval();timer.postDelayed(this,30000);}};
     private int BG=0xfff3f6f5, INK=0xff172c2b, MUTED=0xff516965, ACCENT=0xff176c62, SURFACE=Color.WHITE, SOFT=0xffe6f0ee;
-    private boolean dark, compact; private String settingsPage="",journalKind="",journalQuery="";private int journalLimit=100;private Set<String> comparison=new LinkedHashSet<>();
+    private boolean dark, compact; private String settingsPage="",journalKind="",journalQuery="";private int journalLimit=100;private ScrollView mainScroll;private int renderedTab=-1;private Set<String> comparison=new LinkedHashSet<>();
     void palette(){dark=Meds.prefs(this).getString("theme","light").equals("dark");compact=Meds.prefs(this).getBoolean("compact",false);
         if(dark){BG=0xff111c1b;SURFACE=0xff1d2b2a;INK=0xffedf5f2;MUTED=0xffadbfbb;ACCENT=0xff96d9c9;SOFT=0xff2b4541;}}
     android.graphics.drawable.Drawable ripple(int color,int radius){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(dark?0x22ffffff:0x16000000),bg(color,radius),bg(Color.WHITE,radius));}
@@ -63,21 +63,24 @@ public final class MainActivity extends Activity {
     void action(LinearLayout c,String text,Runnable onClick,boolean primary){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(6);c.addView(button(text,onClick,primary),p);}
     void pair(LinearLayout c,String a,Runnable ra,String b,Runnable rb){LinearLayout r=new LinearLayout(this);for(Button x:new Button[]{button(a,ra,false),button(b,rb,false)}){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(2),0,dp(2),0);r.addView(x,p);}c.addView(r);}
     void render(){
+        int keepY=tab==0&&renderedTab==0&&editing&&mainScroll!=null?mainScroll.getScrollY():0;
+        renderedTab=tab;
         root=vertical();root.setBackgroundColor(BG);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(SURFACE);getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         if(android.os.Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(in.left,in.top,in.right,in.bottom);return i;});
         else root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         LinearLayout headerRow=new LinearLayout(this);headerRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView header=label(tab==0?"iCan":tab==1?"Журнал":tab==2?"Аналитика":settingsPage.isEmpty()?"Настройки":settingsPage,26,INK,true);header.setPadding(dp(16),dp(10),dp(8),dp(8));headerRow.addView(header,new LinearLayout.LayoutParams(0,-2,1));
+        if(tab==0&&editing){Button plus=button("+",this::homeCatalog,false);plus.setTextSize(24);plus.setContentDescription("Добавить карточку");headerRow.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(48)));}
         if(tab==0){Button edit=button(editing?"✓":"✎",()->{editing=!editing;render();},editing);edit.setContentDescription(editing?"Завершить редактирование":"Редактировать экран");headerRow.addView(edit,new LinearLayout.LayoutParams(dp(54),dp(48)));}
         if(tab==3&&!settingsPage.isEmpty()){Button back=button("‹",()->{settingsPage="";render();},false);back.setContentDescription("Назад");headerRow.addView(back,0,new LinearLayout.LayoutParams(dp(42),dp(48)));}root.addView(headerRow);
-        ScrollView scroll=new ScrollView(this);body=vertical();body.setPadding(dp(10),dp(2),dp(10),dp(6));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView scroll=new ScrollView(this);mainScroll=scroll;body=vertical();body.setPadding(dp(10),dp(2),dp(10),dp(6));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(tab==0)overview();else if(tab==1)journal();else if(tab==2)stats();else settings();
         LinearLayout nav=new LinearLayout(this);nav.setBackgroundColor(SURFACE);nav.setPadding(dp(4),dp(5),dp(4),dp(4));
         String[] names={"Главная","Журнал","Аналитика","Настройки"};
         for(int i=0;i<names.length;i++){final int index=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(3),0,dp(3));item.setBackground(ripple(i==tab?SOFT:SURFACE,16));int tint=i==tab?ACCENT:MUTED;
             NavIcon icon=new NavIcon(this,i,tint);item.addView(icon,new LinearLayout.LayoutParams(dp(25),dp(25)));
             TextView caption=label(names[i],11,tint,i==tab);caption.setGravity(Gravity.CENTER);item.addView(caption);item.setContentDescription(names[i]);item.setFocusable(true);item.setOnClickListener(v->{tab=index;editing=false;settingsPage="";render();});nav.addView(item,new LinearLayout.LayoutParams(0,dp(58),1));}
-        root.addView(nav);setContentView(root);root.requestApplyInsets();
+        root.addView(nav);setContentView(root);root.requestApplyInsets();if(keepY>0)scroll.post(()->scroll.scrollTo(0,keepY));
     }
     int count(String kind,LocalDate d){return store.count(kind,start(d),start(d.plusDays(1)));}
     void save(String k,Double a,Double b,Double c,String note){store.add(k,a,b,c,note);Toast.makeText(this,"Записано",Toast.LENGTH_SHORT).show();Quick.refresh(this);render();}
@@ -126,22 +129,45 @@ public final class MainActivity extends Activity {
         if(editing){
             LinearLayout controls=new LinearLayout(this);
             Button handle=button("⠿",()->{},false);handle.setContentDescription("Перетащить "+title);handle.setOnTouchListener((v,e)->{if(e.getAction()==MotionEvent.ACTION_DOWN){v.startDragAndDrop(ClipData.newPlainText("action",key),new View.DragShadowBuilder(l),key,0);return true;}return false;});controls.addView(handle,new LinearLayout.LayoutParams(0,dp(48),1));
-            Button width=button(Actions.span(this,key)==6?"1":Actions.span(this,key)==3?"½":"⅓",()->{Actions.toggleSpan(this,key);render();},false);width.setContentDescription("Изменить ширину "+title);controls.addView(width,new LinearLayout.LayoutParams(0,dp(48),1));l.addView(controls);
+            Button width=button(Actions.span(this,key)==6?"1":Actions.span(this,key)==3?"½":"⅓",()->widthMenu(key),false);width.setContentDescription("Размер и видимость карточки "+title);controls.addView(width,new LinearLayout.LayoutParams(0,dp(48),1));l.addView(controls);
             l.setOnDragListener((v,e)->{switch(e.getAction()){case DragEvent.ACTION_DRAG_STARTED:return e.getLocalState() instanceof String;case DragEvent.ACTION_DRAG_ENTERED:l.setAlpha(.65f);return true;case DragEvent.ACTION_DRAG_EXITED:case DragEvent.ACTION_DRAG_ENDED:l.setAlpha(1f);return true;case DragEvent.ACTION_DROP:Actions.move(this,(String)e.getLocalState(),key);render();return true;default:return true;}});
         }
         return l;
     }
     void overview(){
         interval=null;line(body,"Сегодня, "+today().format(DateTimeFormatter.ofPattern("d MMMM",new Locale("ru","RU"))),14,MUTED,true);
-        if(editing)line(body,"Перетащи ⠿. Кнопка ширины: ⅓, ½ или целая строка.",14,MUTED,false);
-        List<String> keys=Actions.order(this);if(keys.isEmpty()){action(body,"+ Включить шаблоны",()->{tab=3;settingsPage="Шаблоны";editing=false;render();},true);return;}
+        if(editing){line(body,"Перетащи ⠿. Нажми на размер карточки, чтобы выбрать ширину или скрыть её.",14,MUTED,false);action(body,"+ Добавить карточку",this::homeCatalog,true);}
+        List<String> keys=Actions.homeOrder(this);if(keys.isEmpty()){if(!editing)action(body,"+ Добавить карточку",()->{editing=true;render();homeCatalog();},true);return;}
         LinearLayout row=null;int used=0;
         for(String key:keys){
-            int span=Actions.span(this,key);if(row==null||used+span>6){if(row!=null&&used<6)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,6-used));row=new LinearLayout(this);body.addView(row,new LinearLayout.LayoutParams(-1,-2));used=0;}
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,span);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(tile(key),p);used+=span;if(used==6)row=null;
+            int span=Actions.span(this,key);
+            if(row==null||used+span>6){
+                row=new LinearLayout(this);row.setWeightSum(6);row.setGravity(Gravity.TOP);
+                body.addView(row,new LinearLayout.LayoutParams(-1,-2));used=0;
+            }
+            // A WRAP_CONTENT row cannot reliably measure MATCH_PARENT-height weighted children.
+            // Each tile measures its own contents, including when alone at one-third width.
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,span);
+            p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(tile(key),p);
+            used+=span;if(used==6)row=null;
         }
-        if(row!=null&&used<6)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,6-used));
-        if(Actions.available(this,"smoke")){interval=label("",14,MUTED,false);body.addView(interval);updateInterval();if(price()>0){TextView finance=label("Цель: "+target()+" сиг./день · "+money(Finance.projection(baseline(),target(),price(),30))+"/мес. (прогноз)",14,ACCENT,true);finance.setOnClickListener(v->{tab=2;statsMetric="smoke";render();});body.addView(finance);}}
+        if(Actions.available(this,"smoke")&&Actions.homeVisible(this,"smoke")){interval=label("",14,MUTED,false);body.addView(interval);updateInterval();if(price()>0){TextView finance=label("Цель: "+target()+" сиг./день · "+money(Finance.projection(baseline(),target(),price(),30))+"/мес. (прогноз)",14,ACCENT,true);finance.setOnClickListener(v->{tab=2;statsMetric="smoke";render();});body.addView(finance);}}
+    }
+    void widthMenu(String key){
+        int[] widths={2,3,6};String[] names={"⅓ — треть строки","½ — половина строки","1 — вся строка"};
+        int selected=Actions.span(this,key)==2?0:Actions.span(this,key)==3?1:2;
+        new AlertDialog.Builder(this).setTitle(Actions.title(this,key)).setSingleChoiceItems(names,selected,(d,i)->{Actions.setSpan(this,key,widths[i]);d.dismiss();render();})
+            .setNegativeButton("Отмена",null).setNeutralButton("Скрыть",(d,w)->{Actions.hideHome(this,key);render();}).show();
+    }
+    void homeCatalog(){
+        List<String> keys=new ArrayList<>(),labels=new ArrayList<>();List<String> visible=Actions.homeOrder(this);
+        for(Actions.Item i:Actions.all(this))if(!visible.contains(i.key())){keys.add(i.key());labels.add(i.icon()+"  "+i.name()+(i.enabled()?"":" (включить шаблон)"));}
+        for(Meds.Med m:Meds.all(this)){String key=Long.toString(m.id());if(!visible.contains(key)){keys.add(key);labels.add("💊  "+m.name()+" · "+m.clock());}}
+        int custom=keys.size();labels.add("+ Создать действие еды / воды");int medicine=labels.size();labels.add("+ Добавить лекарство");
+        new AlertDialog.Builder(this).setTitle("Добавить карточку").setItems(labels.toArray(new String[0]),(d,i)->{
+            if(i==custom){customEdit(null);return;}if(i==medicine){medEdit(null);return;}
+            Actions.addHome(this,keys.get(i));Quick.refresh(this);render();
+        }).setNegativeButton("Закрыть",null).show();
     }
     String describe(Store.Event e){return switch(e.kind()){
         case "smoke"->"Сигарета";case "coffee"->"Кофе";case "bp"->"Давление "+n(e.a())+"/"+n(e.b())+", пульс "+n(e.c());
@@ -373,7 +399,7 @@ public final class MainActivity extends Activity {
         c=card("Приватность");line(c,"Наблюдения остаются на устройстве. Интернет используется только для проверки и загрузки обновлений GitHub. Экспорт CSV не шифруется.",15,INK,false);action(c,"Экспорт CSV",this::export,false);action(c,"Импорт CSV (пустой журнал)",this::importCsv,false);
             }
             case "О приложении" -> {
-        c=card("О приложении");line(c,"iCan 0.5.0-alpha02",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
+        c=card("О приложении");line(c,"iCan 0.5.0-alpha03",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
             }
             case "Внешний вид" -> {
                 c=card("Тема");
@@ -415,7 +441,7 @@ public final class MainActivity extends Activity {
         if(old!=null)builder.setNeutralButton("Удалить",(di,w)->new AlertDialog.Builder(this).setTitle("Удалить расписание?").setMessage("История приёма останется.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,x)->{Quick.cancel(this,old.id());Meds.delete(this,old.id());Quick.refresh(this);render();}).show());
         AlertDialog d=builder.create();d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{
             String n=name.getText().toString().trim(),q=dose.getText().toString().trim();double r=value(repeat,5,1440);if(n.isEmpty()||q.isEmpty()||r!=Math.rint(r))throw new IllegalArgumentException();
-            long id=old==null?System.currentTimeMillis():old.id();Meds.Med m=new Meds.Med(id,n,q,clock.getHour(),clock.getMinute(),(int)r);if(old!=null)Quick.cancel(this,id);Meds.put(this,m);Quick.schedule(this,m);Quick.refresh(this);d.dismiss();render();permission();
+            long id=old==null?System.currentTimeMillis():old.id();Meds.Med m=new Meds.Med(id,n,q,clock.getHour(),clock.getMinute(),(int)r);if(old!=null)Quick.cancel(this,id);Meds.put(this,m);if(editing&&tab==0)Actions.addHome(this,Long.toString(id));Quick.schedule(this,m);Quick.refresh(this);d.dismiss();render();permission();
         }catch(IllegalArgumentException ex){Toast.makeText(this,"Проверьте значения",Toast.LENGTH_LONG).show();}}));d.show();
     }
     void shortcutDialog(){

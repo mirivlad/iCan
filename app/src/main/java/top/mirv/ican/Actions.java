@@ -47,7 +47,21 @@ final class Actions {
     static void move(Context c,String from,String to){List<String> order=order(c);int a=order.indexOf(from),b=order.indexOf(to);if(a<0||b<0||a==b)return;order.remove(a);order.add(b,from);Meds.prefs(c).edit().putString("action_order",String.join(",",order)).apply();}
     // Six layout units allow thirds, halves and full width. Preserve old widths.
     static int span(Context c,String key){int old=Meds.prefs(c).getInt("span_"+key,key.equals("bp")?2:1);int v=Meds.prefs(c).getInt("width6_"+key,old==2?6:3);return v==2||v==3||v==6?v:3;}
-    static void toggleSpan(Context c,String key){int v=span(c,key);Meds.prefs(c).edit().putInt("width6_"+key,v==3?6:v==6?2:3).apply();}
+    static void setSpan(Context c,String key,int width){if(width!=2&&width!=3&&width!=6)throw new IllegalArgumentException("Invalid width");Meds.prefs(c).edit().putInt("width6_"+key,width).apply();}
+    static boolean homeVisible(Context c,String key){return !Meds.prefs(c).getBoolean("home_hidden_"+key,false);}
+    static List<String> homeOrder(Context c){List<String> result=order(c);result.removeIf(k->!homeVisible(c,k));return result;}
+    static void hideHome(Context c,String key){Meds.prefs(c).edit().putBoolean("home_hidden_"+key,true).apply();}
+    static void addHome(Context c,String key){
+        Item i=get(c,key);
+        if(i!=null&&!i.enabled())put(c,new Item(i.key(),i.name(),i.icon(),i.kind(),i.amount(),i.unit(),true));
+        else if(i==null){
+            Meds.Med med;try{med=Meds.get(c,Long.parseLong(key));}catch(NumberFormatException e){return;}if(med==null)return;
+            android.content.SharedPreferences.Editor edit=Meds.prefs(c).edit();
+            if(!medVisible(c)){for(Meds.Med m:Meds.all(c))edit.putBoolean("med_show_"+m.id(),false);edit.putBoolean("med_visible",true);}
+            edit.putBoolean("med_show_"+med.id(),true).apply();
+        }
+        Meds.prefs(c).edit().remove("home_hidden_"+key).apply();
+    }
     static boolean log(Context c,Item item){if(!item.enabled()||item.input())return false;
         try(Store s=new Store(c)){
             if(item.kind().equals("food")||item.kind().equals("water"))s.add(item.kind(),item.amount(),null,null,item.name()+" ["+item.key()+"]");
