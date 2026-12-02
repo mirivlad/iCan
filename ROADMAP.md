@@ -52,3 +52,10 @@ APK устанавливается, события сохраняются пос
 - [x] Smoking profile, pack-based pricing, daily target, confirmed-day cumulative savings and monthly/yearly projections.
 - [ ] Historical cigarette price profiles and multi-brand consumption; optional savings goals.
 - [ ] Real device charts and upgrade verification.
+
+## 0.5.0 alpha — interface redesign
+- [x] Category tiles, 1/3, 1/2, full width, compact mode, light/dark themes, labeled vector navigation.
+- [x] Journal grouping, search/filter, pagination and editing.
+- [x] Nested settings, chart axis corrections, missing-data handling, inspection on tap, side-by-side time-range comparison (stacked plots).
+- [x] Savings goal based on confirmed past days.
+- [ ] Real-device visual and accessibility checks, true multi-series overlay with independent axes, full settings backup.

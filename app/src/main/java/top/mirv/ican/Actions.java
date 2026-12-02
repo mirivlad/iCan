@@ -45,8 +45,9 @@ final class Actions {
         for(String k:available)if(!result.contains(k))result.add(k);return result;
     }
     static void move(Context c,String from,String to){List<String> order=order(c);int a=order.indexOf(from),b=order.indexOf(to);if(a<0||b<0||a==b)return;order.remove(a);order.add(b,from);Meds.prefs(c).edit().putString("action_order",String.join(",",order)).apply();}
-    static int span(Context c,String key){return Meds.prefs(c).getInt("span_"+key,key.equals("bp")?2:1);}
-    static void toggleSpan(Context c,String key){Meds.prefs(c).edit().putInt("span_"+key,span(c,key)==1?2:1).apply();}
+    // Six layout units allow thirds, halves and full width. Preserve old widths.
+    static int span(Context c,String key){int old=Meds.prefs(c).getInt("span_"+key,key.equals("bp")?2:1);int v=Meds.prefs(c).getInt("width6_"+key,old==2?6:3);return v==2||v==3||v==6?v:3;}
+    static void toggleSpan(Context c,String key){int v=span(c,key);Meds.prefs(c).edit().putInt("width6_"+key,v==3?6:v==6?2:3).apply();}
     static boolean log(Context c,Item item){if(!item.enabled()||item.input())return false;
         try(Store s=new Store(c)){
             if(item.kind().equals("food")||item.kind().equals("water"))s.add(item.kind(),item.amount(),null,null,item.name()+" ["+item.key()+"]");

@@ -35,5 +35,6 @@ final class Store extends SQLiteOpenHelper {
         return result;
     }
     private static Double num(Cursor c,int i){return c.isNull(i)?null:c.getDouble(i);}
+    void update(long id,long time,Double a,Double b,Double c,String note){ContentValues v=new ContentValues();v.put("time",time);v.put("a",a);v.put("b",b);v.put("c",c);v.put("note",note);getWritableDatabase().update("events",v,"id=?",new String[]{Long.toString(id)});}
     void delete(long id){getWritableDatabase().delete("events","id=?",new String[]{Long.toString(id)});}
 }

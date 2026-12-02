@@ -32,3 +32,6 @@ Enable/disable built-in tracking templates, create custom food and water actions
 
 ## 0.4 alpha — charts and motivation
 Native Canvas charts (no new dependencies) with 7/30/90-day ranges and tracker filter: daily logged counts/volumes and raw measurement trends, upper/lower BP, pulse, medication logs. Financial settings: optional brand, pack price and size, currency, baseline and target. Costs are estimates using the current price; savings are computed only for explicitly confirmed past days, including confirmed zero-smoking days, and projections are labelled. Changing the day boundary clears confirmations. Existing journal and settings are preserved.
+
+## 0.5 alpha — UI/UX
+Native redesign: rounded tappable cards with category palettes, thirds/halves/full widths preserving previous widths, light/dark theme and compact density. Labeled navigation, nested settings, date-grouped journal with search/filter and paging, event editing (scheduled medication dates remain fixed), charts with integer count axes, missing-day gaps and touch inspection, comparison using aligned date ranges and separate value axes. Optional savings goal based on confirmed days. No new runtime libraries. Real-device visual testing pending.

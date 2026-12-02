@@ -7,13 +7,13 @@ import android.widget.*;
 import android.view.View;
 final public class EntryActivity extends Activity {
     EditText field(LinearLayout l,String hint,boolean numeric){
-        TextView caption=new TextView(this);caption.setText(hint);caption.setTextSize(15);caption.setTextColor(0xff172c2b);caption.setTypeface(null,android.graphics.Typeface.BOLD);
+        TextView caption=new TextView(this);caption.setText(hint);caption.setTextSize(15);caption.setTextColor(Meds.prefs(this).getString("theme","light").equals("dark")?0xffedf5f2:0xff172c2b);caption.setTypeface(null,android.graphics.Typeface.BOLD);
         caption.setPadding(0,(int)(8*getResources().getDisplayMetrics().density),0,0);l.addView(caption);
         EditText e=new EditText(this);e.setId(View.generateViewId());caption.setLabelFor(e.getId());e.setSingleLine(true);e.setTextSize(17);
         if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);l.addView(e);return e;
     }
     double number(EditText e,double min,double max){double x=Double.parseDouble(e.getText().toString().trim().replace(',','.'));if(!Double.isFinite(x)||x<min||x>max)throw new IllegalArgumentException();return x;}
-    @Override public void onCreate(Bundle b){super.onCreate(b);
+    @Override public void onCreate(Bundle b){if(Meds.prefs(this).getString("theme","light").equals("dark"))setTheme(android.R.style.Theme_Material_Dialog_NoActionBar);super.onCreate(b);
         String key=getIntent().getStringExtra("key");Actions.Item i=Actions.get(this,key);if(i==null||!i.enabled()||!i.input()){finish();return;}
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,0,pad,0);
         String kind=i.kind();EditText a=field(l,switch(kind){case "bp"->"Верхнее давление, мм рт. ст.";case "med"->"Название";case "glucose"->"Сахар, ммоль/л";case "weight"->"Вес, кг";case "pulse"->"Ударов в минуту";case "sleep"->"Часы сна";default->"Оценка 1–10";},!kind.equals("med"));
