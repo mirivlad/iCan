@@ -10,7 +10,7 @@ iCan — личный дневник здоровья и привычек. Це�
 - Давление и пульс, сон, самочувствие, мигрень и приём лекарств.
 - День пользователя с настраиваемой границей (не обязательно полночь).
 - Статистика потребления и затрат, журнал и экспорт.
-- Приватность: локальная SQLite, без разрешения INTERNET, без телеметрии.
+- Приватность: локальная SQLite, без телеметрии; интернет только для проверки и загрузки обновлений.
 - План: виджеты, напоминания, настраиваемые схемы, графики и опциональный self-host.
 
 Приложение не является медицинским устройством и не назначает лечение. Не меняйте лекарства по данным приложения без медицинской оценки.
@@ -21,5 +21,8 @@ Native Android (Java, SQLite, API 26+). JDK 17, Android SDK 35, Gradle 8.9.
 Run `gradle :app:assembleDebug` to build a debug APK; GitHub Actions also builds it.
 See [ROADMAP.md](ROADMAP.md) and [docs/architecture.md](docs/architecture.md).
 
-Status: initial prototype, not a medical product. Do not rely on it for urgent care or critical medication reminders.
+Status: alpha, not a medical product. Do not rely on it for urgent care or critical medication reminders. Android may delay reminders. Release APKs must be signed with a persistent key kept outside the repository.
 License: Apache-2.0.
+
+## 0.2 alpha
+Large quick buttons, daily medication schedules, repeated reminders, selectable home widgets and notification actions, QS tiles, GitHub updater and CSV import into an empty journal. Each medication entry represents one daily schedule; multiple times require separate schedules. The installer requires Android confirmation. Export from 0.1 before uninstalling: the original CI debug key differs from the persistent release key.

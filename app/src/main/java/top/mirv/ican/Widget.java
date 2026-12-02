@@ -1,0 +1,14 @@
+package top.mirv.ican;
+import android.appwidget.*;
+import android.content.*;
+import android.widget.*;
+public final class Widget extends AppWidgetProvider {
+    static void refresh(Context c){AppWidgetManager mgr=AppWidgetManager.getInstance(c);for(int id:mgr.getAppWidgetIds(new ComponentName(c,Widget.class)))update(c,mgr,id);}
+    static void update(Context c,AppWidgetManager mgr,int id){
+        String key=Meds.prefs(c).getString("widget_"+id,"smoke");RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.quick_widget);
+        String label=Quick.label(c,key);if(!key.equals("smoke")&&!key.equals("coffee"))try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null&&Meds.taken(c,m,m.today()))label="✓ "+m.name();}catch(NumberFormatException ignored){}
+        v.setTextViewText(R.id.quick_button,label);v.setContentDescription(R.id.quick_button,label);v.setOnClickPendingIntent(R.id.quick_button,Quick.action(c,key,0));mgr.updateAppWidget(id,v);
+    }
+    @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){for(int id:ids)update(c,m,id);}
+    @Override public void onDeleted(Context c,int[] ids){for(int id:ids)Meds.prefs(c).edit().remove("widget_"+id).apply();}
+}
