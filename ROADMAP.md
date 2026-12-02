@@ -38,3 +38,11 @@
 
 ## Критерии готовности MVP
 APK устанавливается, события сохраняются после перезапуска, граница суток корректна, экспорт открывается, ошибочную запись можно удалить. Нет сетевого доступа и предзаполненных персональных данных. CI проходит. Проверки на телефоне обязательны перед стабильным релизом.
+
+## 0.3.0 alpha — configurable tracking
+- [x] Built-in templates, individual toggles, food and water presets with custom names/icons/amounts.
+- [x] Blood glucose, weight, standalone pulse, water and food; reuse journal/CSV.
+- [x] Drag reorder and half/full-width dashboard tiles; persisted layout.
+- [x] All enabled templates available in configurable home widgets and notification actions.
+- [ ] Real device checks: drag/drop, widget measurement input, layout at different font sizes, update migration.
+- [ ] Independent charts and target settings for every tracker; richer backup of settings.

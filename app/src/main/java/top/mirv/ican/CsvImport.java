@@ -16,7 +16,7 @@ final class CsvImport {
     static Double number(String s){if(s.isEmpty())return null;double x=Double.parseDouble(s);if(!Double.isFinite(x))throw new IllegalArgumentException();return x;}
     static List<Store.Event> events(Reader r)throws IOException{
         List<List<String>> rows=parse(r);if(rows.isEmpty()||!rows.get(0).equals(Arrays.asList("id","time_utc","kind","a","b","c","note")))throw new IOException("Invalid CSV header");List<Store.Event> result=new ArrayList<>();
-        for(int i=1;i<rows.size();i++){List<String> a=rows.get(i);if(a.size()!=7||!Arrays.asList("smoke","coffee","bp","med","sleep","well","migraine").contains(a.get(2)))throw new IOException("Invalid event");result.add(new Store.Event(Long.parseLong(a.get(0)),Instant.parse(a.get(1)).toEpochMilli(),a.get(2),number(a.get(3)),number(a.get(4)),number(a.get(5)),a.get(6)));}
+        for(int i=1;i<rows.size();i++){List<String> a=rows.get(i);if(a.size()!=7||!Arrays.asList("smoke","coffee","bp","med","sleep","well","migraine","pulse","glucose","weight","water","food").contains(a.get(2)))throw new IOException("Invalid event");result.add(new Store.Event(Long.parseLong(a.get(0)),Instant.parse(a.get(1)).toEpochMilli(),a.get(2),number(a.get(3)),number(a.get(4)),number(a.get(5)),a.get(6)));}
         return result;
     }
 }

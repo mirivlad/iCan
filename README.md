@@ -26,3 +26,6 @@ License: Apache-2.0.
 
 ## 0.2 alpha
 Large quick buttons, daily medication schedules, repeated reminders, selectable home widgets and notification actions, QS tiles, GitHub updater and CSV import into an empty journal. Each medication entry represents one daily schedule; multiple times require separate schedules. The installer requires Android confirmation. Export from 0.1 before uninstalling: the original CI debug key differs from the persistent release key.
+
+## 0.3 alpha
+Enable/disable built-in tracking templates, create custom food and water actions, arrange tiles by dragging in edit mode, choose half/full row width. Existing journal and medication schedules are preserved. Each enabled action can be assigned to a home widget or notification action; measurements open a short input dialog. Blood glucose is in mmol/L, weight in kg, water in ml. Hiding medication buttons does not disable reminders.

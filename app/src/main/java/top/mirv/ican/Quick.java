@@ -18,15 +18,17 @@ final class Quick {
         q.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);nm(c).createNotificationChannel(q);
     }
     static PendingIntent action(Context c,String key,long due){
+        Actions.Item item=Actions.get(c,key);
+        if(item!=null&&item.input())return PendingIntent.getActivity(c,0,new Intent(c,EntryActivity.class).setData(Uri.parse("ican://entry/"+key)).putExtra("key",key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Intent i=new Intent(c,QuickReceiver.class).setAction(LOG).setData(Uri.parse("ican://log/"+key+"/"+due)).putExtra("key",key).putExtra("due",due);
         return PendingIntent.getBroadcast(c,0,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
     static PendingIntent open(Context c){return PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     static boolean enabled(Context c){return nm(c).areNotificationsEnabled();}
-    static String label(Context c,String key){if(key.equals("smoke"))return "+ 🚬";if(key.equals("coffee"))return "+ ☕";try{Meds.Med m=Meds.get(c,Long.parseLong(key));return m==null?"—":"💊 "+m.name();}catch(NumberFormatException e){return "—";}}
+    static String label(Context c,String key){if(!Actions.available(c,key))return "—";Actions.Item i=Actions.get(c,key);if(i!=null)return "+ "+i.icon()+" "+(i.key().equals("smoke")||i.key().equals("coffee")?"":i.name());return "💊 "+Actions.title(c,key);}
     static void log(Context c,String key,long due){
         boolean changed=false;
-        if(key.equals("smoke")||key.equals("coffee")){try(Store s=new Store(c)){s.add(key,null,null,null,"");changed=true;}}
+        Actions.Item item=Actions.get(c,key);if(item!=null){changed=Actions.log(c,item);}
         else try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null){long target=due==0?m.today():due;if(Meds.dayKey(target)==LocalDate.now().toEpochDay()){changed=Meds.mark(c,m,target);nm(c).cancel("med:"+m.id(),1);schedule(c,m);}}}catch(NumberFormatException ignored){}
         refresh(c);android.widget.Toast.makeText(c,changed?"Записано":"Уже отмечено или недоступно",android.widget.Toast.LENGTH_SHORT).show();
     }
