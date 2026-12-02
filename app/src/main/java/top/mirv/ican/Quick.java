@@ -26,21 +26,42 @@ final class Quick {
     static PendingIntent open(Context c){return PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
     static boolean enabled(Context c){return nm(c).areNotificationsEnabled();}
     static String label(Context c,String key){if(!Actions.available(c,key))return "—";Actions.Item i=Actions.get(c,key);if(i!=null)return "+ "+i.icon()+" "+(i.key().equals("smoke")||i.key().equals("coffee")?"":i.name());return "💊 "+Actions.title(c,key);}
-    static void log(Context c,String key,long due){
+    static int todayCount(Context c,String kind){
+        int boundary=Meds.prefs(c).getInt("boundary",5);ZoneId zone=ZoneId.systemDefault();
+        LocalDate day=Day.date(System.currentTimeMillis(),boundary,zone);
+        try(Store s=new Store(c)){return s.count(kind,Day.start(day,boundary,zone),Day.start(day.plusDays(1),boundary,zone));}
+    }
+    static boolean counter(String key){return key.equals("smoke")||key.equals("coffee");}
+    static String counterLabel(Context c,String key){
+        return counter(key)&&Actions.available(c,key)?"+ "+Actions.icon(c,key)+" "+todayCount(c,key):label(c,key);
+    }
+    static String feedback(Context c,String key,boolean changed){
+        if(!changed)return "Не записано: уже отмечено или недоступно";
+        return "✓ "+Actions.title(c,key)+" — записано"+(counter(key)?" · сегодня "+todayCount(c,key):"");
+    }
+    static boolean log(Context c,String key,long due){
         boolean changed=false;
         Actions.Item item=Actions.get(c,key);if(item!=null){changed=Actions.log(c,item);}
         else try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null){long target=due==0?m.today():due;if(Meds.dayKey(target)==LocalDate.now().toEpochDay()){changed=Meds.mark(c,m,target);nm(c).cancel("med:"+m.id(),1);schedule(c,m);}}}catch(NumberFormatException ignored){}
-        refresh(c);android.widget.Toast.makeText(c,changed?"Записано":"Уже отмечено или недоступно",android.widget.Toast.LENGTH_SHORT).show();
+        String status=feedback(c,key,changed);
+        // Keep confirmation visible in the shade, not just in a transient Toast.
+        Meds.prefs(c).edit().putString("quick_status",status).putLong("quick_status_at",System.currentTimeMillis()).apply();
+        refresh(c);android.widget.Toast.makeText(c,status,android.widget.Toast.LENGTH_SHORT).show();
+        return changed;
     }
     static void refresh(Context c){
         Widget.refresh(c); shortcuts(c);MainActivity.notifyChange();
     }
     static void shortcuts(Context c){
-        channels(c);String selected=Meds.prefs(c).getString("shortcuts","");
+        channels(c);android.content.SharedPreferences prefs=Meds.prefs(c);String selected=prefs.getString("shortcuts","");
         if(selected.isEmpty()||!enabled(c)){nm(c).cancel(10);return;}
-        Notification.Builder b=new Notification.Builder(c,SHORTCUTS).setSmallIcon(R.drawable.ic_notify).setContentTitle("iCan • Быстрые отметки").setContentIntent(open(c)).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+        long at=prefs.getLong("quick_status_at",0);
+        String status=prefs.getString("quick_status","");
+        String summary=status.isEmpty()?"Нажми, чтобы записать событие":status+" · "+java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()));
+        Notification.Builder b=new Notification.Builder(c,SHORTCUTS).setSmallIcon(R.drawable.ic_notify).setContentTitle("iCan • Быстрые отметки").setContentText(summary).setStyle(new Notification.BigTextStyle().bigText(summary)).setContentIntent(open(c)).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+        if(at>0)b.setWhen(at).setShowWhen(true);else b.setShowWhen(false);
         int n=0;for(String key:selected.split(",")){if(n==3)break;if(label(c,key).equals("—"))continue;
-            b.addAction(new Notification.Action.Builder(null,label(c,key),action(c,key,0)).build());n++;}
+            b.addAction(new Notification.Action.Builder(null,counterLabel(c,key),action(c,key,0)).build());n++;}
         if(n==0){nm(c).cancel(10);return;}nm(c).notify(10,b.build());
     }
     static PendingIntent alarm(Context c,long id){
