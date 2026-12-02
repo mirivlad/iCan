@@ -17,8 +17,8 @@ import java.util.*;
 
 public final class MainActivity extends Activity {
     private static final int EXPORT=41, IMPORT=42;
-    private final BroadcastReceiver changes=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(tab==0||tab==1||tab==2)render();}};
-    private boolean registered;
+    private static java.lang.ref.WeakReference<MainActivity> active=new java.lang.ref.WeakReference<>(null);
+    static void notifyChange(){MainActivity a=active.get();if(a!=null)a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed()&&a.tab<3)a.render();});}
     private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     private TextView interval;
     private final Runnable tick=new Runnable(){public void run(){if(tab==0&&interval!=null)updateInterval();timer.postDelayed(this,30000);}};
@@ -30,8 +30,8 @@ public final class MainActivity extends Activity {
         if(state!=null)tab=state.getInt("tab",0); render();
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);}
-    @Override protected void onResume(){super.onResume();if(store!=null){render();Quick.scheduleAll(this);if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(changes,new IntentFilter(Quick.CHANGE),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,new IntentFilter(Quick.CHANGE));registered=true;timer.post(tick);Updater.check(this,false);}}
-    @Override protected void onPause(){super.onPause();if(registered){unregisterReceiver(changes);registered=false;}timer.removeCallbacks(tick);}
+    @Override protected void onResume(){super.onResume();active=new java.lang.ref.WeakReference<>(this);if(store!=null){render();Quick.scheduleAll(this);timer.post(tick);Updater.check(this,false);}}
+    @Override protected void onPause(){super.onPause();if(active.get()==this)active.clear();timer.removeCallbacks(tick);}
     void permission(){if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},50);}
     @Override public void onRequestPermissionsResult(int code,String[] perms,int[] results){super.onRequestPermissionsResult(code,perms,results);if(code==50){Quick.scheduleAll(this);render();}}
     @Override protected void onDestroy(){if(store!=null)store.close();super.onDestroy();}

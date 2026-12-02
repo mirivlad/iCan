@@ -31,7 +31,7 @@ final class Quick {
         refresh(c);android.widget.Toast.makeText(c,changed?"Записано":"Уже отмечено или недоступно",android.widget.Toast.LENGTH_SHORT).show();
     }
     static void refresh(Context c){
-        Widget.refresh(c); shortcuts(c);c.sendBroadcast(new Intent(CHANGE).setPackage(c.getPackageName()));
+        Widget.refresh(c); shortcuts(c);MainActivity.notifyChange();
     }
     static void shortcuts(Context c){
         channels(c);String selected=Meds.prefs(c).getString("shortcuts","");
