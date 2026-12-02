@@ -20,7 +20,7 @@ public final class MainActivity extends Activity {
     private static java.lang.ref.WeakReference<MainActivity> active=new java.lang.ref.WeakReference<>(null);
     static void notifyChange(){MainActivity a=active.get();if(a!=null)a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed()&&a.tab<3)a.render();});}
     private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
-    private TextView interval; private boolean editing;
+    private TextView interval; private boolean editing; private int statsDays=7; private String statsMetric="all";
     private final Runnable tick=new Runnable(){public void run(){if(tab==0&&interval!=null)updateInterval();timer.postDelayed(this,30000);}};
     private static final int BG=0xfff1f5f4, INK=0xff172c2b, MUTED=0xff516965, ACCENT=0xff176c62;
     private Store store; private SharedPreferences prefs; private LinearLayout root, body; private int tab=0;
@@ -38,7 +38,10 @@ public final class MainActivity extends Activity {
     int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     int boundary(){return prefs.getInt("boundary",5);}
     int baseline(){return prefs.getInt("baseline",20);}
-    double price(){return prefs.getFloat("price",0);}
+    double price(){return Finance.unit(prefs.getFloat("pack_price",prefs.getFloat("price",0)*20),prefs.getInt("pack_size",20));}
+    int target(){return prefs.getInt("smoke_target",0);}
+    boolean complete(LocalDate date){return prefs.getStringSet("confirmed_smoke_days",Collections.emptySet()).contains(date.toString());}
+    void markComplete(LocalDate date,boolean done){Set<String> days=new HashSet<>(prefs.getStringSet("confirmed_smoke_days",Collections.emptySet()));if(done)days.add(date.toString());else days.remove(date.toString());prefs.edit().putStringSet("confirmed_smoke_days",days).apply();}
     LocalDate today(){return Day.date(System.currentTimeMillis(),boundary(),ZoneId.systemDefault());}
     long start(LocalDate d){return Day.start(d,boundary(),ZoneId.systemDefault());}
     String time(long millis){return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(stamp);}
@@ -93,7 +96,7 @@ public final class MainActivity extends Activity {
             if(i.kind().equals("food")||i.kind().equals("water")){
                 try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT count(*),coalesce(sum(a),0) FROM events WHERE kind=? AND (substr(note,-length(?))=?) AND time>=? AND time<?",new String[]{i.kind()," ["+key+"]"," ["+key+"]",Long.toString(start(today())),Long.toString(start(today().plusDays(1)))})){c.moveToFirst();return i.kind().equals("water")?n(c.getDouble(1))+" мл":Integer.toString(c.getInt(0));}
             }
-            if(i.input())return switch(i.kind()){case "med"->"";case "bp"->latest("bp");default->latest(i.kind())+" "+i.unit();};
+            if(i.input())return switch(i.kind()){case "med"->"";case "bp"->latest("bp");case "pulse"->{List<Store.Event> v=store.events("(kind='pulse' AND a IS NOT NULL) OR (kind='bp' AND c IS NOT NULL)",null,"1");yield (v.isEmpty()?"—":n(v.get(0).kind().equals("bp")?v.get(0).c():v.get(0).a()))+" "+i.unit();}default->latest(i.kind())+" "+i.unit();};
             return Integer.toString(count(i.kind(),today()));
         }
         try{Meds.Med m=Meds.get(this,Long.parseLong(key));if(m!=null)return (Meds.taken(this,m,m.today())?"✓ ":"")+m.clock()+" · "+m.dose();}catch(NumberFormatException ignored){}
@@ -128,7 +131,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,span);p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(tile(key),p);used+=span;if(used==2)row=null;
         }
         if(row!=null&&used==1)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        if(Actions.available(this,"smoke")){interval=label("",15,MUTED,false);body.addView(interval);updateInterval();line(body,count("smoke",today())+" / "+baseline()+" · "+money(count("smoke",today())*price()),14,MUTED,false);}
+        if(Actions.available(this,"smoke")){interval=label("",15,MUTED,false);body.addView(interval);updateInterval();line(body,count("smoke",today())+" / "+baseline()+" · "+money(count("smoke",today())*price()),14,MUTED,false);if(price()>0){TextView finance=label("Цель: "+target()+" сиг./день · "+money(Finance.projection(baseline(),target(),price(),30))+"/мес. (прогноз)",14,ACCENT,true);finance.setOnClickListener(v->{tab=2;statsMetric="smoke";render();});body.addView(finance);}}
     }
     String describe(Store.Event e){return switch(e.kind()){
         case "smoke"->"Сигарета";case "coffee"->"Кофе";case "bp"->"Давление "+n(e.a())+"/"+n(e.b())+", пульс "+n(e.c());
@@ -141,18 +144,83 @@ public final class MainActivity extends Activity {
         for(Store.Event e:events){TextView t=label(time(e.time())+"\n"+describe(e),16,INK,false);t.setPadding(0,dp(12),0,dp(12));t.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Удалить запись?").setMessage(describe(e)+"\n"+time(e.time())).setNegativeButton("Отмена",null).setPositiveButton("Удалить",(di,w)->{store.delete(e.id());Quick.scheduleAll(this);Quick.refresh(this);render();}).show());c.addView(t);}
         line(c,"Нажмите на запись, чтобы удалить ошибочный ввод.",13,MUTED,false);
     }
+    void chart(LinearLayout c,List<Plot.Series> series,boolean bars,Double reference,String unit){
+        LinearLayout legend=new LinearLayout(this);legend.setOrientation(LinearLayout.VERTICAL);
+        for(Plot.Series s:series)line(legend,"● "+s.name(),13,s.color(),false);
+        if(reference!=null)line(legend,"– – Исходный уровень: "+n(reference),13,Plot.ORANGE,false);
+        c.addView(legend);Plot plot=new Plot(this,series,start(today().minusDays(statsDays-1)),start(today().plusDays(1)),bars,reference,unit);c.addView(plot,new LinearLayout.LayoutParams(-1,dp(210)));
+    }
+    List<Plot.Point> daily(String kind,String key,boolean sum){
+        List<Plot.Point> points=new ArrayList<>();
+        for(int i=statsDays-1;i>=0;i--){LocalDate d=today().minusDays(i);long from=start(d),to=start(d.plusDays(1));double v=0;
+            String sql="SELECT count(*),coalesce(sum(a),0) FROM events WHERE kind=? AND time>=? AND time<?";
+            List<String> args=new ArrayList<>(Arrays.asList(kind,Long.toString(from),Long.toString(to)));
+            if(key!=null){sql+=" AND substr(note,-length(?))=?";args.add(" ["+key+"]");args.add(" ["+key+"]");}
+            try(android.database.Cursor r=store.getReadableDatabase().rawQuery(sql,args.toArray(new String[0]))){r.moveToFirst();v=sum?r.getDouble(1):r.getInt(0);}
+            points.add(new Plot.Point(from+(to-from)/2,v));
+        }return points;
+    }
+    List<Plot.Point> measurements(String kind,int field){
+        List<Plot.Point> points=new ArrayList<>();
+        String where=kind.equals("pulse")?"(kind='pulse' OR kind='bp') AND time>=? AND time<?":"kind=? AND time>=? AND time<?";
+        String[] args=kind.equals("pulse")?new String[]{Long.toString(start(today().minusDays(statsDays-1))),Long.toString(start(today().plusDays(1)))}:new String[]{kind,Long.toString(start(today().minusDays(statsDays-1))),Long.toString(start(today().plusDays(1)))};
+        List<Store.Event> events=store.events(where,args,null);Collections.reverse(events);
+        for(Store.Event e:events){Double v=kind.equals("pulse")?(e.kind().equals("bp")?e.c():e.a()):field==1?e.b():e.a();if(v!=null&&Double.isFinite(v))points.add(new Plot.Point(e.time(),v));}return points;
+    }
+    boolean metric(String key){return statsMetric.equals("all")||statsMetric.equals(key);}
     void stats(){
-        LinearLayout c=card("Последние 7 дней");int total=0,completed=0;
-        for(int i=6;i>=0;i--){LocalDate d=today().minusDays(i);int k=count("smoke",d);total+=k;if(i>0)completed+=k;
-            line(c,d.format(DateTimeFormatter.ofPattern("dd.MM"))+"   "+k+" сиг.   •   "+money(k*price()),15,INK,false);
-            ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setMax(Math.max(1,Math.max(k,baseline())));p.setProgress(k);c.addView(p,new LinearLayout.LayoutParams(-1,dp(10)));
+        LinearLayout c=card("Статистика");
+        LinearLayout periods=new LinearLayout(this);for(int period:new int[]{7,30,90})periods.addView(button(period+" дн.",()->{statsDays=period;render();},statsDays==period),new LinearLayout.LayoutParams(0,-2,1));c.addView(periods);
+        List<String> keys=new ArrayList<>(),names=new ArrayList<>();keys.add("all");names.add("Все показатели");
+        for(Actions.Item i:Actions.all(this))if(i.enabled()&&!i.kind().equals("med")){keys.add(i.key());names.add(i.icon()+" "+i.name());}
+        if(!Meds.all(this).isEmpty()||Actions.available(this,"med")){keys.add("med");names.add("💊 Лекарства");}
+        if(!keys.contains(statsMetric))statsMetric="all";
+        Spinner filter=new Spinner(this);filter.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));filter.setSelection(keys.indexOf(statsMetric));c.addView(filter);
+        filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!statsMetric.equals(keys.get(pos))){statsMetric=keys.get(pos);render();}}public void onNothingSelected(AdapterView<?> p){}});
+        if(Actions.available(this,"smoke")&&metric("smoke")){
+            c=card("🚬 Курение");List<Plot.Point> counts=daily("smoke",null,false);chart(c,Collections.singletonList(new Plot.Series("Записано сигарет",Plot.GREEN,counts)),true,(double)baseline(),"сигарет");
+            int total=0,confirmed=0;double saved=0;List<Plot.Point> cumulative=new ArrayList<>();
+            for(int i=0;i<counts.size();i++){int k=(int)counts.get(i).value();total+=k;LocalDate day=today().minusDays(statsDays-1-i);if(day.isBefore(today())&&complete(day)){confirmed++;saved+=Finance.difference(baseline(),k,price());cumulative.add(new Plot.Point(counts.get(i).time(),saved));}}
+            line(c,"Записано: "+total+" · "+money(Finance.cost(total,price())),18,INK,true);
+            line(c,"Ноль на графике означает ноль записей, а не обязательно день без курения.",13,MUTED,false);
+            c=card("Экономическая мотивация");
+            if(price()<=0){line(c,"Укажи цену пачки, количество сигарет и исходное потребление.",15,MUTED,false);}
+            else{
+                line(c,prefs.getString("smoke_brand","").isEmpty()?"Твои сигареты":prefs.getString("smoke_brand",""),15,MUTED,false);
+                line(c,"Раньше: "+money(Finance.cost(baseline(),price()))+" в день",17,INK,true);
+                line(c,"Расход по журналу: "+money(Finance.cost(total,price())),17,INK,false);
+                line(c,confirmed==0?"Экономия: пока нет подтверждённых дней":(saved>=0?"Сэкономлено: ":"Перерасход: ")+money(Math.abs(saved)),24,saved>=0?ACCENT:Plot.ORANGE,true);
+                line(c,"Подтверждённых завершённых дней: "+confirmed,13,MUTED,false);
+                if(!cumulative.isEmpty())chart(c,Collections.singletonList(new Plot.Series("Накопленная разница по подтверждённым дням",Plot.GREEN,cumulative)),false,0.0,prefs.getString("currency","₽"));
+                line(c,"Прогноз экономии при цели "+target()+" сиг./день:",15,MUTED,true);
+                line(c,money(Finance.projection(baseline(),target(),price(),30))+" / 30 дней",23,ACCENT,true);
+                line(c,money(Finance.projection(baseline(),target(),price(),365))+" / год",18,INK,true);
+                line(c,"Прогноз, не фактическая экономия. Все расходы рассчитаны по текущей цене пачки; смена цены или исходного уровня пересчитает историю.",13,MUTED,false);
+            }
+            action(c,"Подтвердить полноту журнала по дням",this::confirmDays,false);
+            action(c,"Настроить сигареты и цель",this::smokeSettings,false);
         }
-        line(c,"Всего: "+total+" • "+money(total*price()),20,INK,true);
-        line(c,"Базовый ориентир: "+baseline()+" сигарет/день",14,MUTED,false);
-        line(c,"Неполные дни и дни без записей не позволяют достоверно оценить экономию.",13,MUTED,false);
-        c=card("Другие наблюдения");
-        for(Actions.Item i:Actions.all(this))if(i.enabled()&&!i.kind().equals("smoke")&&!i.kind().equals("med"))line(c,i.icon()+" "+i.name()+" • "+tileValue(i.key()),15,INK,false);
+        for(Actions.Item item:Actions.all(this)){
+            if(!item.enabled()||!metric(item.key())||item.kind().equals("smoke")||item.kind().equals("med"))continue;
+            c=card(item.icon()+" "+item.name());String kind=item.kind();
+            if(kind.equals("bp"))chart(c,Arrays.asList(new Plot.Series("Верхнее",Plot.BLUE,measurements(kind,0)),new Plot.Series("Нижнее",Plot.GREEN,measurements(kind,1))),false,null,"мм рт. ст.");
+            else if(Arrays.asList("coffee","water","food","sleep").contains(kind)){boolean sum=kind.equals("water")||kind.equals("sleep");chart(c,Collections.singletonList(new Plot.Series(sum?"Сумма за день":"Количество записей",Plot.GREEN,daily(kind,kind.equals("water")||kind.equals("food")?item.key():null,sum))),true,null,item.unit());}
+            else chart(c,Collections.singletonList(new Plot.Series(item.unit(),Plot.BLUE,measurements(kind,0))),false,null,item.unit());
+            line(c,"Последнее / сегодня: "+tileValue(item.key()),15,INK,true);
+        }
+        if((Actions.available(this,"bp")&&!Actions.available(this,"pulse"))&&metric("all")){c=card("💓 Пульс");chart(c,Collections.singletonList(new Plot.Series("Уд/мин",Plot.PURPLE,measurements("pulse",0))),false,null,"уд/мин");}
+        if((!Meds.all(this).isEmpty()||Actions.available(this,"med"))&&metric("med")){c=card("💊 Приём лекарств");chart(c,Collections.singletonList(new Plot.Series("Записанные приёмы",Plot.PURPLE,daily("med",null,false))),true,null,"приёмов");}
         c=card("Экспорт");action(c,"Экспортировать все события CSV",this::export,false);
+    }
+    void confirmDays(){
+        int size=Math.max(1,statsDays-1);String[] names=new String[size];boolean[] checked=new boolean[size];List<LocalDate> dates=new ArrayList<>();
+        for(int i=0;i<size;i++){LocalDate day=today().minusDays(i+1);dates.add(day);names[i]=day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))+" · "+count("smoke",day)+" сиг.";checked[i]=complete(day);}
+        new AlertDialog.Builder(this).setTitle("Какие дни записаны полностью?").setMultiChoiceItems(names,checked,(d,i,on)->checked[i]=on).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{for(int i=0;i<size;i++)markComplete(dates.get(i),checked[i]);render();}).show();
+    }
+    void smokeSettings(){
+        LinearLayout l=form();EditText brand=field(l,"Марка (необязательно)",prefs.getString("smoke_brand",""),false),pack=field(l,"Цена пачки",Double.toString(prefs.getFloat("pack_price",prefs.getFloat("price",0)*20)),true),size=field(l,"Сигарет в пачке",Integer.toString(prefs.getInt("pack_size",20)),true),base=field(l,"До сокращения, сигарет в день",Integer.toString(baseline()),true),goal=field(l,"Цель, сигарет в день",Integer.toString(target()),true),cur=field(l,"Валюта",prefs.getString("currency","₽"),false);
+        dialog("Курение и экономия",l,()->{double pp=value(pack,0,10000000),ps=value(size,1,1000),bs=value(base,1,1000),g=value(goal,0,1000);String u=cur.getText().toString().trim();if(ps!=Math.rint(ps)||bs!=Math.rint(bs)||g!=Math.rint(g)||g>bs||u.isEmpty()||u.length()>10)throw new IllegalArgumentException();
+            prefs.edit().putString("smoke_brand",brand.getText().toString().trim()).putFloat("pack_price",(float)pp).putInt("pack_size",(int)ps).putInt("baseline",(int)bs).putInt("smoke_target",(int)g).putString("currency",u).apply();render();});
     }
     EditText field(LinearLayout l,String hint,String value,boolean numeric){EditText e=new EditText(this);e.setHint(hint);e.setText(value);e.setSingleLine(true);if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);l.addView(e);return e;}
     LinearLayout form(){LinearLayout l=vertical();l.setPadding(dp(20),dp(8),dp(20),dp(8));return l;}
@@ -162,9 +230,11 @@ public final class MainActivity extends Activity {
     void medDialog(){LinearLayout l=form();EditText a=field(l,"Название препарата","",false),b=field(l,"Принятая доза и единицы","",false);dialog("Фактический приём",l,()->{String name=a.getText().toString().trim(),dose=b.getText().toString().trim();if(name.isEmpty()||dose.isEmpty())throw new IllegalArgumentException();save("med",null,null,null,name+" — "+dose);});}
     void numericDialog(String title,String hint,String kind,double min,double max){LinearLayout l=form();EditText a=field(l,hint,"",true);dialog(title,l,()->save(kind,value(a,min,max),null,null,""));}
     void settings(){
-        LinearLayout c=card("Граница суток и расчёты");
-        line(c,"Начало суток: "+boundary()+":00",17,INK,false);line(c,"Базовый уровень: "+baseline()+" сиг./день",17,INK,false);line(c,"Цена сигареты: "+money(price()),17,INK,false);
-        action(c,"Изменить настройки",()->{LinearLayout l=form();EditText h=field(l,"Час начала суток",Integer.toString(boundary()),true),b=field(l,"Базовое количество",Integer.toString(baseline()),true),p=field(l,"Цена одной сигареты",Double.toString(price()),true),u=field(l,"Валюта",prefs.getString("currency","₽"),false);dialog("Настройки",l,()->{double hour=value(h,0,23),base=value(b,1,1000),cost=value(p,0,100000);String unit=u.getText().toString().trim();if(hour!=Math.rint(hour)||base!=Math.rint(base)||unit.isEmpty()||unit.length()>10)throw new IllegalArgumentException();prefs.edit().putInt("boundary",(int)hour).putInt("baseline",(int)base).putFloat("price",(float)cost).putString("currency",unit).apply();render();});},false);
+        LinearLayout c=card("Граница суток");
+        line(c,"Начало суток: "+boundary()+":00",17,INK,false);
+        action(c,"Изменить начало суток",()->{LinearLayout l=form();EditText h=field(l,"Час начала суток",Integer.toString(boundary()),true);dialog("Граница суток",l,()->{double hour=value(h,0,23);if(hour!=Math.rint(hour))throw new IllegalArgumentException();if((int)hour!=boundary())prefs.edit().remove("confirmed_smoke_days").apply();prefs.edit().putInt("boundary",(int)hour).apply();render();});},false);
+        c=card("🚬 Курение и экономия");line(c,"Цена сигареты: "+money(price())+" · исходно "+baseline()+"/день",15,INK,false);
+        action(c,"Марка, цена пачки, цель",this::smokeSettings,false);
         c=card("Шаблоны и действия");action(c,"Настроить шаблоны",this::templates,false);action(c,"+ Приём пищи / вода",()->customEdit(null),true);
         action(c,"Редактировать главный экран",()->{tab=0;editing=true;render();},false);
         c=card("Лекарства");
@@ -180,7 +250,7 @@ public final class MainActivity extends Activity {
         action(c,"Проверить обновления",()->Updater.check(this,true),false);
         if(new File(getCacheDir(),"update.apk").isFile())action(c,"Установить скачанное обновление",()->Updater.install(this),false);
         c=card("Приватность");line(c,"Наблюдения остаются на устройстве. Интернет используется только для проверки и загрузки обновлений GitHub. Экспорт CSV не шифруется.",15,INK,false);action(c,"Экспорт CSV",this::export,false);action(c,"Импорт CSV (пустой журнал)",this::importCsv,false);
-        c=card("О приложении");line(c,"iCan 0.3.0-alpha01",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
+        c=card("О приложении");line(c,"iCan 0.4.0-alpha01",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
     }
     void templates(){
         List<Actions.Item> items=Actions.all(this);LinearLayout l=form();

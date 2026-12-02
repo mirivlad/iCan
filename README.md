@@ -29,3 +29,6 @@ Large quick buttons, daily medication schedules, repeated reminders, selectable 
 
 ## 0.3 alpha
 Enable/disable built-in tracking templates, create custom food and water actions, arrange tiles by dragging in edit mode, choose half/full row width. Existing journal and medication schedules are preserved. Each enabled action can be assigned to a home widget or notification action; measurements open a short input dialog. Blood glucose is in mmol/L, weight in kg, water in ml. Hiding medication buttons does not disable reminders.
+
+## 0.4 alpha — charts and motivation
+Native Canvas charts (no new dependencies) with 7/30/90-day ranges and tracker filter: daily logged counts/volumes and raw measurement trends, upper/lower BP, pulse, medication logs. Financial settings: optional brand, pack price and size, currency, baseline and target. Costs are estimates using the current price; savings are computed only for explicitly confirmed past days, including confirmed zero-smoking days, and projections are labelled. Changing the day boundary clears confirmations. Existing journal and settings are preserved.

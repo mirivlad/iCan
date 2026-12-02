@@ -46,3 +46,9 @@ APK устанавливается, события сохраняются пос
 - [x] All enabled templates available in configurable home widgets and notification actions.
 - [ ] Real device checks: drag/drop, widget measurement input, layout at different font sizes, update migration.
 - [ ] Independent charts and target settings for every tracker; richer backup of settings.
+
+## 0.4.0 alpha — analytics
+- [x] Native Canvas charts for all enabled tracking categories; 7/30/90 days and tracker filter.
+- [x] Smoking profile, pack-based pricing, daily target, confirmed-day cumulative savings and monthly/yearly projections.
+- [ ] Historical cigarette price profiles and multi-brand consumption; optional savings goals.
+- [ ] Real device charts and upgrade verification.
