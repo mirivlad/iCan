@@ -23,10 +23,11 @@ jobs:
       - name: Day boundary and CSV tests
         run: |
           mkdir -p /tmp/ican-tests
-          javac --release 17 -d /tmp/ican-tests app/src/main/java/top/mirv/ican/Day.java tests/DayTest.java app/src/main/java/top/mirv/ican/Finance.java tests/FinanceTest.java
+          javac --release 17 -d /tmp/ican-tests app/src/main/java/top/mirv/ican/Day.java tests/DayTest.java app/src/main/java/top/mirv/ican/Finance.java tests/FinanceTest.java app/src/main/java/top/mirv/ican/DashboardDraft.java tests/DashboardDraftTest.java
           java -cp /tmp/ican-tests top.mirv.ican.DayTest
           java -cp /tmp/ican-tests top.mirv.ican.FinanceTest
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+          java -cp /tmp/ican-tests top.mirv.ican.DashboardDraftTest
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
           name: iCan-debug
@@ -36,3 +37,36 @@ jobs:
         with:
           name: iCan-unsigned-release
           path: app/build/outputs/apk/release/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iCan-ui-test
+          path: app/build/outputs/apk/androidTest/debug/*.apk
+  dashboard-ui:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iCan-debug
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: iCan-ui-test
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r apk/app-debug.apk
+            adb install -r apk/app-debug-androidTest.apk
+            adb shell am instrument -w top.mirv.ican.test/top.mirv.ican.DashboardInstrumentation | tee ui-result.txt
+            grep -q ICAN_UI_TESTS_PASSED ui-result.txt
