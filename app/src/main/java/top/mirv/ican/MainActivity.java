@@ -386,7 +386,7 @@ public final class MainActivity extends Activity {
             case "Режим дня" -> {
         c=card("Граница суток");
         line(c,"Начало суток: "+boundary()+":00",17,INK,false);
-        action(c,"Изменить начало суток",()->{LinearLayout l=form();EditText h=field(l,"Час начала суток",Integer.toString(boundary()),true);dialog("Граница суток",l,()->{double hour=value(h,0,23);if(hour!=Math.rint(hour))throw new IllegalArgumentException();prefs.edit().putInt("boundary",(int)hour).apply();render();});},false);
+        action(c,"Изменить начало суток",()->{LinearLayout l=form();EditText h=field(l,"Час начала суток",Integer.toString(boundary()),true);dialog("Граница суток",l,()->{double hour=value(h,0,23);if(hour!=Math.rint(hour))throw new IllegalArgumentException();prefs.edit().putInt("boundary",(int)hour).apply();Quick.refresh(this);render();});},false);
             }
             case "Курение и экономия" -> {
         c=card("🚬 Курение и экономия");line(c,"Цена сигареты: "+money(price())+" · исходно "+baseline()+"/день",15,INK,false);
@@ -409,7 +409,7 @@ public final class MainActivity extends Activity {
         action(c,"Разрешить уведомления",this::permission,false);
         if(android.os.Build.VERSION.SDK_INT>=31&&!getSystemService(AlarmManager.class).canScheduleExactAlarms())action(c,"Разрешить точные напоминания",()->startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,android.net.Uri.parse("package:"+getPackageName()))),false);
         c=card("Быстрые отметки");action(c,"Действия в шторке (до 3)",this::shortcutDialog,false);
-        line(c,"Виджет iCan добавляется через меню виджетов рабочего стола. Плитки кофе и сигареты — через редактирование шторки Android.",13,MUTED,false);
+        line(c,"В меню виджетов рабочего стола: Сигареты, Сон, Давление и пульс, Лекарство. Для каждого лекарства добавьте отдельный виджет и выберите расписание. Универсальный виджет сохранён. Плитки кофе и сигареты — через редактирование шторки Android.",13,MUTED,false);
             }
             case "Обновления" -> {
         c=card("Обновления");CheckBox auto=new CheckBox(this);auto.setText("Проверять обновления при запуске");auto.setChecked(prefs.getBoolean("auto_update",true));auto.setOnCheckedChangeListener((b,v)->prefs.edit().putBoolean("auto_update",v).apply());c.addView(auto);
@@ -420,7 +420,7 @@ public final class MainActivity extends Activity {
         c=card("Приватность");line(c,"Наблюдения остаются на устройстве. Интернет используется только для проверки и загрузки обновлений GitHub. Экспорт CSV не шифруется.",15,INK,false);action(c,"Экспорт CSV",this::export,false);action(c,"Импорт CSV (пустой журнал)",this::importCsv,false);
             }
             case "О приложении" -> {
-        c=card("О приложении");line(c,"iCan 0.6.0-alpha03",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
+        c=card("О приложении");line(c,"iCan 0.7.0-alpha01",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
             }
             case "Внешний вид" -> {
                 c=card("Тема");

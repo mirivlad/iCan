@@ -13,6 +13,55 @@ public final class DashboardInstrumentation extends Instrumentation {
     View find(View v,String desc){if(desc.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View f=find(g.getChildAt(i),desc);if(f!=null)return f;}}return null;}
     DashboardLayout grid(View v){if(v instanceof DashboardLayout)return (DashboardLayout)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){DashboardLayout f=grid(g.getChildAt(i));if(f!=null)return f;}}return null;}
     void click(MainActivity a,String desc){View v=find(a.getWindow().getDecorView(),desc);check(v!=null,"Missing "+desc);check(v.performClick(),"Click "+desc);}
+    void widgetTests(Context c){
+        android.appwidget.AppWidgetManager manager=android.appwidget.AppWidgetManager.getInstance(c);
+        List<android.appwidget.AppWidgetProviderInfo> providers=manager.getInstalledProviders();
+        for(Class<?> type:HomeWidgets.PROVIDERS){
+            android.appwidget.AppWidgetProviderInfo info=null;
+            for(android.appwidget.AppWidgetProviderInfo p:providers)if(p.provider.equals(new ComponentName(c,type)))info=p;
+            check(info!=null,"Widget registered: "+type.getSimpleName());
+            check(info.initialLayout!=0&&info.previewImage!=0,"Widget preview");
+            check((info.configure!=null)==(type==MedicineWidget.class),"Widget config");
+        }
+        long now=System.currentTimeMillis();int id=12345;
+        Meds.Med med=new Meds.Med(7654321,"Test medicine","1 tablet",9,0,30);
+        Meds.put(c,med);Meds.prefs(c).edit().putLong(HomeWidgets.pref(id),med.id()).commit();
+        check(HomeWidgets.state(c,"smoke",id,now).value().equals("0"),"Smoke starts at zero");
+        check(HomeWidgets.state(c,"smoke",id,now).action().isBroadcast(),"Smoke direct action");
+        check(HomeWidgets.state(c,"sleep",id,now).action().isActivity(),"Sleep entry action");
+        check(HomeWidgets.state(c,"bp",id,now).action().isActivity(),"Pressure entry action");
+        try(Store st=new Store(c)){st.add("smoke",null,null,null,"");st.add("sleep",6.5,null,null,"");st.add("bp",120.0,80.0,70.0,"");}
+        now=System.currentTimeMillis();
+        check(HomeWidgets.state(c,"smoke",id,now).value().equals("1"),"Smoke count");
+        check(HomeWidgets.state(c,"sleep",id,now).value().startsWith(HomeWidgets.num(6.5)),"Sleep sum");
+        check(HomeWidgets.state(c,"bp",id,now).value().equals("120/80"),"Pressure value");
+        check(HomeWidgets.state(c,"bp",id,now).detail().contains("70"),"Pulse value");
+        check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_pending,"Medicine red");
+        check(Meds.mark(c,med,med.today()),"First medication mark");
+        check(!Meds.mark(c,med,med.today()),"No duplicate medication mark");
+        check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_taken,"Medicine green");
+        long tomorrow=java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).plusDays(1).toInstant().toEpochMilli();
+        check(HomeWidgets.state(c,"medicine",id,tomorrow).background()==R.drawable.widget_pending,"Medicine resets on next calendar day");
+        check(HomeWidgets.state(c,"smoke",id,tomorrow).value().equals("0"),"Counter resets");
+        java.time.ZoneId utc=java.time.ZoneOffset.UTC;
+        long before=java.time.Instant.parse("2026-01-02T03:00:00Z").toEpochMilli();
+        check(HomeWidgets.nextRollover(before,5,utc)==java.time.Instant.parse("2026-01-02T05:00:00Z").toEpochMilli(),"Custom day rollover");
+        check(HomeWidgets.nextRollover(before,0,utc)==java.time.Instant.parse("2026-01-03T00:00:00Z").toEpochMilli(),"Midnight rollover");
+        final long stamp=now;
+        runOnMainSync(()->{
+            for(String key:new String[]{"smoke","sleep","bp","medicine"}){
+                View v=HomeWidgets.views(c,key,id,stamp).apply(c,new FrameLayout(c));
+                check(v.findViewById(R.id.widget_root)!=null,"RemoteViews inflated "+key);
+                TextView text=v.findViewById(R.id.widget_value);check(text!=null&&text.getText().length()>0,"Widget text");
+                int width=key.equals("smoke")||key.equals("sleep")?72:144;
+                v.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(72,View.MeasureSpec.EXACTLY));
+                v.layout(0,0,width,72);check(v.getMeasuredWidth()>0,"Widget measured");
+            }
+        });
+        Meds.delete(c,med.id());check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_neutral,"Deleted medicine safe");
+        Meds.prefs(c).edit().remove(HomeWidgets.pref(id)).commit();
+        android.util.Log.i("iCanTests","ICAN_WIDGET_TESTS_PASSED");
+    }
     @Override public void onStart(){
         try{
             Context c=getTargetContext();Meds.prefs(c).edit().clear().putBoolean("auto_update",false).commit();
@@ -50,7 +99,7 @@ public final class DashboardInstrumentation extends Instrumentation {
                 for(String k:g.model.keys){check(g.boxes.get(k).width()>0&&g.boxes.get(k).height()>0,"Nonempty "+k);}
                 a.finish();
             });
-            Bundle result=new Bundle();result.putString("stream","\nICAN_UI_TESTS_PASSED\n");finish(Activity.RESULT_OK,result);
+            widgetTests(c);Bundle result=new Bundle();result.putString("stream","\nICAN_UI_TESTS_PASSED\nICAN_WIDGET_TESTS_PASSED\n");finish(Activity.RESULT_OK,result);
         }catch(Throwable t){Bundle result=new Bundle();result.putString("stream","\nICAN_UI_TESTS_FAILED: "+android.util.Log.getStackTraceString(t)+"\n");finish(Activity.RESULT_CANCELED,result);}
     }
 }

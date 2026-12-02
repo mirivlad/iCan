@@ -42,7 +42,7 @@ final class Quick {
     static boolean log(Context c,String key,long due){
         boolean changed=false;
         Actions.Item item=Actions.get(c,key);if(item!=null){changed=Actions.log(c,item);}
-        else try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null){long target=due==0?m.today():due;if(Meds.dayKey(target)==LocalDate.now().toEpochDay()){changed=Meds.mark(c,m,target);nm(c).cancel("med:"+m.id(),1);schedule(c,m);}}}catch(NumberFormatException ignored){}
+        else try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null){long target=due==0?m.today():due;if(Meds.dayKey(target)==LocalDate.now().toEpochDay()){changed=Meds.mark(c,m,target);if(changed||Meds.taken(c,m,target)){nm(c).cancel("med:"+m.id(),1);schedule(c,m);}}}}catch(NumberFormatException ignored){}
         String status=feedback(c,key,changed);
         // Keep confirmation visible in the shade, not just in a transient Toast.
         Meds.prefs(c).edit().putString("quick_status",status).putLong("quick_status_at",System.currentTimeMillis()).apply();
@@ -68,7 +68,7 @@ final class Quick {
         return PendingIntent.getBroadcast(c,0,new Intent(c,QuickReceiver.class).setAction(ALARM).setData(Uri.parse("ican://alarm/"+id)).putExtra("id",id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
     static void cancel(Context c,long id){c.getSystemService(AlarmManager.class).cancel(alarm(c,id));nm(c).cancel("med:"+id,1);}
-    static void scheduleAll(Context c){channels(c);for(Meds.Med m:Meds.all(c))schedule(c,m);shortcuts(c);}
+    static void scheduleAll(Context c){channels(c);for(Meds.Med m:Meds.all(c))schedule(c,m);shortcuts(c);Widget.refresh(c);}
     static void schedule(Context c,Meds.Med m){
         long now=System.currentTimeMillis(),due=m.today(),next=m.due(LocalDate.now().plusDays(1));
         long when=due;
@@ -80,7 +80,7 @@ final class Quick {
     }
     static void onAlarm(Context c,long id){
         Meds.Med m=Meds.get(c,id);if(m==null)return;long due=m.today(),now=System.currentTimeMillis();
-        if(now>=due&&!Meds.taken(c,m,due)&&enabled(c)){
+        Widget.refresh(c);if(now>=due&&!Meds.taken(c,m,due)&&enabled(c)){
             channels(c);
             Notification n=new Notification.Builder(c,REMIND).setSmallIcon(R.drawable.ic_notify).setContentTitle("Пора принять лекарство").setContentText(m.name()+" — "+m.dose()).setContentIntent(open(c)).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(false)
               .addAction(new Notification.Action.Builder(null,"Принято",action(c,Long.toString(m.id()),due)).build()).build();

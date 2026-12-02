@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="2dp">
+    <LinearLayout android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:gravity="center" android:padding="5dp" android:background="@drawable/widget_neutral">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:fontFamily="sans-serif-medium" android:textColor="#FFFFFF" android:textSize="11sp" android:maxLines="2" android:ellipsize="end" android:text="Лекарство"/>
+        <TextView android:id="@+id/widget_value" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:fontFamily="sans-serif-medium" android:textColor="#FFFFFF" android:textSize="20sp"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="20sp" android:autoSizeStepGranularity="1sp"
+            android:maxLines="1" android:text="—"/>
+        <TextView android:id="@+id/widget_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:textColor="#E6FFFFFF" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" android:text="Выбрать"/>
+    </LinearLayout>
+</LinearLayout>
