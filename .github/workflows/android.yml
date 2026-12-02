@@ -25,8 +25,13 @@ jobs:
           mkdir -p /tmp/ican-tests
           javac --release 17 -d /tmp/ican-tests app/src/main/java/top/mirv/ican/Day.java tests/DayTest.java
           java -cp /tmp/ican-tests top.mirv.ican.DayTest
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: iCan-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iCan-unsigned-release
+          path: app/build/outputs/apk/release/*.apk

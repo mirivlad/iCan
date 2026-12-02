@@ -7,3 +7,6 @@ Event model: stable local integer id, UTC epoch milliseconds, type, numeric valu
 Medication entries log user-entered name/dose only. Daily schedules are stored locally, and a unique partial index on schedule id and local date prevents repeated marking. AlarmManager reschedules on boot and time changes; exact alarms require Android permission. APK updates compare package, version code and signing certificate before invoking the system installer. No prescription, dose suggestion or automated titration. Future reminders must distinguish planned and actual doses.
 
 The application must never label a correlation as causation, suggest a medication change, or replace urgent medical care. No real user health data belongs in issues, fixtures or logs.
+
+## Release process
+CI produces an unsigned, non-debuggable release APK. On the signing host, use scripts/sign-apk.sh to sign and verify it with the persistent key, then publish the verified APK in GitHub Releases. The key stays outside the source tree. Do not publish CI debug artifacts as updates.

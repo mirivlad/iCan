@@ -9,17 +9,5 @@ android {
         versionCode 2
         versionName '0.2.0-alpha01'
     }
-    if (System.getenv('ICAN_KEYSTORE') && System.getenv('ICAN_KEYSTORE_PASSWORD')) {
-        signingConfigs {
-            permanent {
-                storeFile file(System.getenv('ICAN_KEYSTORE'))
-                storePassword System.getenv('ICAN_KEYSTORE_PASSWORD')
-                keyAlias 'ican'
-                keyPassword System.getenv('ICAN_KEYSTORE_PASSWORD')
-                storeType 'PKCS12'
-            }
-        }
-        buildTypes { debug { signingConfig signingConfigs.permanent } }
-    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
