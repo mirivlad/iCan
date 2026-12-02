@@ -29,7 +29,7 @@ final class HomeWidgets {
             // Keep clicks idempotent and do not accidentally record a different day
             // if a launcher still displays yesterday's RemoteViews.
             PendingIntent action=Quick.action(c,Long.toString(med.id()),due);
-            return new State(med.name(),taken?"✓ Принято":"Не принято",med.dose()+" · "+med.clock(),taken?R.drawable.widget_taken:R.drawable.widget_pending,action);
+            return new State(med.name(),taken?"✓":"✗",med.clock(),taken?R.drawable.widget_taken:R.drawable.widget_pending,action);
         }
         Actions.Item item=Actions.get(c,key);
         String title=switch(key){case "smoke"->"Сигареты";case "sleep"->"Сон";default->"Давление";};
@@ -56,7 +56,7 @@ final class HomeWidgets {
         State state=state(c,key,id,now);RemoteViews v=new RemoteViews(c.getPackageName(),layout);
         v.setTextViewText(R.id.widget_title,state.title());v.setTextViewText(R.id.widget_value,state.value());v.setTextViewText(R.id.widget_detail,state.detail());
         v.setInt(R.id.widget_root,"setBackgroundResource",state.background());
-        v.setContentDescription(R.id.widget_root,state.title()+", "+state.value()+", "+state.detail());
+        v.setContentDescription(R.id.widget_root,state.title()+", "+(key.equals("medicine")&&state.value().equals("✓")?"Принято":key.equals("medicine")&&state.value().equals("✗")?"Не принято":state.value())+", "+state.detail());
         v.setOnClickPendingIntent(R.id.widget_root,state.action());return v;
     }
     static String key(Class<?> provider){if(provider==SmokeWidget.class)return "smoke";if(provider==SleepWidget.class)return "sleep";if(provider==PressureWidget.class)return "bp";return "medicine";}

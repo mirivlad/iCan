@@ -22,6 +22,7 @@ public final class DashboardInstrumentation extends Instrumentation {
             check(info!=null,"Widget registered: "+type.getSimpleName());
             check(info.initialLayout!=0&&info.previewImage!=0,"Widget preview");
             check((info.configure!=null)==(type==MedicineWidget.class),"Widget config");
+            if(type==MedicineWidget.class){check(info.minResizeWidth<=56*c.getResources().getDisplayMetrics().density,"Medicine compact width");check(info.targetCellWidth==1,"Medicine single cell");}
         }
         long now=System.currentTimeMillis();int id=12345;
         Meds.Med med=new Meds.Med(7654321,"Test medicine","1 tablet",9,0,30);
@@ -37,9 +38,11 @@ public final class DashboardInstrumentation extends Instrumentation {
         check(HomeWidgets.state(c,"bp",id,now).value().equals("120/80"),"Pressure value");
         check(HomeWidgets.state(c,"bp",id,now).detail().contains("70"),"Pulse value");
         check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_pending,"Medicine red");
+        check(HomeWidgets.state(c,"medicine",id,now).value().equals("✗"),"Compact pending status");
         check(Meds.mark(c,med,med.today()),"First medication mark");
         check(!Meds.mark(c,med,med.today()),"No duplicate medication mark");
         check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_taken,"Medicine green");
+        check(HomeWidgets.state(c,"medicine",id,now).value().equals("✓"),"Compact taken status");
         long tomorrow=java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).plusDays(1).toInstant().toEpochMilli();
         check(HomeWidgets.state(c,"medicine",id,tomorrow).background()==R.drawable.widget_pending,"Medicine resets on next calendar day");
         check(HomeWidgets.state(c,"smoke",id,tomorrow).value().equals("0"),"Counter resets");
@@ -53,7 +56,7 @@ public final class DashboardInstrumentation extends Instrumentation {
                 View v=HomeWidgets.views(c,key,id,stamp).apply(c,new FrameLayout(c));
                 check(v.findViewById(R.id.widget_root)!=null,"RemoteViews inflated "+key);
                 TextView text=v.findViewById(R.id.widget_value);check(text!=null&&text.getText().length()>0,"Widget text");
-                int width=key.equals("smoke")||key.equals("sleep")?72:144;
+                int width=key.equals("bp")?144:56;
                 v.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(72,View.MeasureSpec.EXACTLY));
                 v.layout(0,0,width,72);check(v.getMeasuredWidth()>0,"Widget measured");
             }

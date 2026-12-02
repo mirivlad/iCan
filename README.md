@@ -38,4 +38,4 @@ Native redesign: rounded tappable cards with category palettes, thirds/halves/fu
 
 ### 0.7 — Android home screen widgets
 
-Dedicated cigarette counter (1×1), sleep input (1×1), blood pressure/pulse input (2×1), and individually configured medication widgets (2×1). Medication state is red before marking and green afterwards, with idempotent logging. Counters follow the configured day boundary; medication follows the existing calendar-day schedule. Widgets refresh after journal changes and around day boundaries (exact alarms when allowed, periodic fallback otherwise). The legacy configurable widget is preserved.
+Dedicated cigarette counter (1×1), sleep input (1×1), blood pressure/pulse input (2×1), and individually configured medication widgets (1×1). Medication state is red before marking and green afterwards, with idempotent logging. Counters follow the configured day boundary; medication follows the existing calendar-day schedule. Widgets refresh after journal changes and around day boundaries (exact alarms when allowed, periodic fallback otherwise). The legacy configurable widget is preserved.
