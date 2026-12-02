@@ -136,17 +136,17 @@ public final class MainActivity extends Activity {
     }
     void overview(){
         interval=null;line(body,"Сегодня, "+today().format(DateTimeFormatter.ofPattern("d MMMM",new Locale("ru","RU"))),14,MUTED,true);
-        if(editing){line(body,"Перетащи ⠿. Нажми на размер карточки, чтобы выбрать ширину или скрыть её.",14,MUTED,false);action(body,"+ Добавить карточку",this::homeCatalog,true);}
+        if(editing){line(body,"Перетащи ⠿. Нажми на размер для настройки ширины. Ряды заполняются автоматически.",14,MUTED,false);action(body,"+ Добавить карточку",this::homeCatalog,true);}
         List<String> keys=Actions.homeOrder(this);if(keys.isEmpty()){if(!editing)action(body,"+ Добавить карточку",()->{editing=true;render();homeCatalog();},true);return;}
         LinearLayout row=null;int used=0;
         for(String key:keys){
             int span=Actions.span(this,key);
             if(row==null||used+span>6){
-                row=new LinearLayout(this);row.setWeightSum(6);row.setGravity(Gravity.TOP);
+                row=new DashboardRow(this);row.setGravity(Gravity.TOP);
                 body.addView(row,new LinearLayout.LayoutParams(-1,-2));used=0;
             }
-            // A WRAP_CONTENT row cannot reliably measure MATCH_PARENT-height weighted children.
-            // Each tile measures its own contents, including when alone at one-third width.
+            // Widths are relative preferences within a row. Incomplete rows fill the available width.
+            // DashboardRow measures intrinsic heights first and then aligns the cards.
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,span);
             p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(tile(key),p);
             used+=span;if(used==6)row=null;
@@ -154,7 +154,7 @@ public final class MainActivity extends Activity {
         if(Actions.available(this,"smoke")&&Actions.homeVisible(this,"smoke")){interval=label("",14,MUTED,false);body.addView(interval);updateInterval();if(price()>0){TextView finance=label("Цель: "+target()+" сиг./день · "+money(Finance.projection(baseline(),target(),price(),30))+"/мес. (прогноз)",14,ACCENT,true);finance.setOnClickListener(v->{tab=2;statsMetric="smoke";render();});body.addView(finance);}}
     }
     void widthMenu(String key){
-        int[] widths={2,3,6};String[] names={"⅓ — треть строки","½ — половина строки","1 — вся строка"};
+        int[] widths={2,3,6};String[] names={"⅓ — узкая","½ — средняя","1 — вся строка"};
         int selected=Actions.span(this,key)==2?0:Actions.span(this,key)==3?1:2;
         new AlertDialog.Builder(this).setTitle(Actions.title(this,key)).setSingleChoiceItems(names,selected,(d,i)->{Actions.setSpan(this,key,widths[i]);d.dismiss();render();})
             .setNegativeButton("Отмена",null).setNeutralButton("Скрыть",(d,w)->{Actions.hideHome(this,key);render();}).show();
@@ -399,7 +399,7 @@ public final class MainActivity extends Activity {
         c=card("Приватность");line(c,"Наблюдения остаются на устройстве. Интернет используется только для проверки и загрузки обновлений GitHub. Экспорт CSV не шифруется.",15,INK,false);action(c,"Экспорт CSV",this::export,false);action(c,"Импорт CSV (пустой журнал)",this::importCsv,false);
             }
             case "О приложении" -> {
-        c=card("О приложении");line(c,"iCan 0.5.0-alpha04",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
+        c=card("О приложении");line(c,"iCan 0.5.0-alpha05",18,INK,true);line(c,"Дневник наблюдений, не медицинское устройство. Не назначает лечение и не заменяет медицинскую помощь. Не используйте приложение как единственный источник критически важных напоминаний.",14,MUTED,false);
             }
             case "Внешний вид" -> {
                 c=card("Тема");
