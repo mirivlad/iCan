@@ -49,7 +49,7 @@ APK устанавливается, события сохраняются пос
 
 ## 0.4.0 alpha — analytics
 - [x] Native Canvas charts for all enabled tracking categories; 7/30/90 days and tracker filter.
-- [x] Smoking profile, pack-based pricing, daily target, confirmed-day cumulative savings and monthly/yearly projections.
+- [x] Smoking profile, pack-based pricing, daily target, automatic cumulative savings and monthly/yearly projections.
 - [ ] Historical cigarette price profiles and multi-brand consumption; optional savings goals.
 - [ ] Real device charts and upgrade verification.
 
@@ -57,5 +57,5 @@ APK устанавливается, события сохраняются пос
 - [x] Category tiles, 1/3, 1/2, full width, compact mode, light/dark themes, labeled vector navigation.
 - [x] Journal grouping, search/filter, pagination and editing.
 - [x] Nested settings, chart axis corrections, missing-data handling, inspection on tap, side-by-side time-range comparison (stacked plots).
-- [x] Savings goal based on confirmed past days.
+- [x] Savings goal based on finished tracking days.
 - [ ] Real-device visual and accessibility checks, true multi-series overlay with independent axes, full settings backup.
