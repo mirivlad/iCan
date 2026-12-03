@@ -5,6 +5,7 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.time.*;
 
 /** Runs in a disposable emulator with synthetic state; no extra runtime dependencies. */
 public final class DashboardInstrumentation extends Instrumentation {
@@ -37,14 +38,19 @@ public final class DashboardInstrumentation extends Instrumentation {
         check(HomeWidgets.state(c,"sleep",id,now).value().startsWith(HomeWidgets.num(6.5)),"Sleep sum");
         check(HomeWidgets.state(c,"bp",id,now).value().equals("120/80"),"Pressure value");
         check(HomeWidgets.state(c,"bp",id,now).detail().contains("70"),"Pulse value");
-        check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_pending,"Medicine red");
-        check(HomeWidgets.state(c,"medicine",id,now).value().equals("✗"),"Compact pending status");
-        check(Meds.mark(c,med,med.today()),"First medication mark");
-        check(!Meds.mark(c,med,med.today()),"No duplicate medication mark");
-        check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_taken,"Medicine green");
-        check(HomeWidgets.state(c,"medicine",id,now).value().equals("✓"),"Compact taken status");
-        long tomorrow=java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).plusDays(1).toInstant().toEpochMilli();
-        check(HomeWidgets.state(c,"medicine",id,tomorrow).background()==R.drawable.widget_pending,"Medicine resets on next calendar day");
+        ZoneId zone=ZoneId.systemDefault();LocalDate today=LocalDate.now();long scheduled=today.atTime(9,5).atZone(zone).toInstant().toEpochMilli();
+        Course.Slot slot=Course.slots(med.plans(),today).get(0);
+        long beforeDose=today.atTime(8,0).atZone(zone).toInstant().toEpochMilli();
+        check(HomeWidgets.state(c,"medicine",id,beforeDose).background()==R.drawable.widget_neutral,"Medicine neutral before dose");
+        check(!Meds.markAt(c,med,slot.key(),beforeDose),"No early medication mark");
+        check(HomeWidgets.state(c,"medicine",id,scheduled).background()==R.drawable.widget_pending,"Medicine red when due");
+        check(HomeWidgets.state(c,"medicine",id,scheduled).value().equals("0/1"),"Pending progress");
+        check(Meds.markAt(c,med,slot.key(),scheduled),"First medication mark");
+        check(!Meds.markAt(c,med,slot.key(),scheduled),"No duplicate medication mark");
+        check(HomeWidgets.state(c,"medicine",id,scheduled).background()==R.drawable.widget_taken,"Medicine green");
+        check(HomeWidgets.state(c,"medicine",id,scheduled).value().equals("1/1"),"Taken progress");
+        long tomorrow=Instant.ofEpochMilli(now).atZone(zone).plusDays(1).toInstant().toEpochMilli();
+        check(HomeWidgets.state(c,"medicine",id,scheduled+86400000L).value().equals("0/1"),"Medicine resets on next calendar day");
         check(HomeWidgets.state(c,"smoke",id,tomorrow).value().equals("0"),"Counter resets");
         java.time.ZoneId utc=java.time.ZoneOffset.UTC;
         long before=java.time.Instant.parse("2026-01-02T03:00:00Z").toEpochMilli();
@@ -64,6 +70,30 @@ public final class DashboardInstrumentation extends Instrumentation {
         Meds.delete(c,med.id());check(HomeWidgets.state(c,"medicine",id,now).background()==R.drawable.widget_neutral,"Deleted medicine safe");
         Meds.prefs(c).edit().remove(HomeWidgets.pref(id)).commit();
         android.util.Log.i("iCanTests","ICAN_WIDGET_TESTS_PASSED");
+    }
+    void courseTests(Context c){
+        LocalDate day=LocalDate.now();ZoneId zone=ZoneId.systemDefault();
+        List<Course.Stage> stages=Arrays.asList(Course.Stage.interval(3,"A",420,120,6),Course.Stage.interval(9,"B",420,150,5),Course.Stage.interval(4,"C",420,180,4),Course.Stage.interval(4,"D",420,300,3),Course.Stage.interval(5,"E",420,120,2));
+        Meds.Med med=new Meds.Med(7654322,"Course",30,Collections.singletonList(new Course.Plan(day,day,stages)));Meds.put(c,med);
+        med=Meds.get(c,med.id());check(med.plans().get(0).stages().equals(stages),"Course JSON roundtrip");
+        List<Course.Slot> slots=Course.slots(med.plans(),day);
+        long first=slots.get(0).due(zone)+60000L, second=slots.get(1).due(zone)+60000L,third=slots.get(2).due(zone)+60000L;
+        check(Meds.markAt(c,med,slots.get(0).key(),first),"First distinct slot");
+        check(!Meds.markAt(c,med,slots.get(0).key(),second),"Stale action rejected");
+        check(Meds.markAt(c,med,slots.get(1).key(),second),"Second distinct slot");
+        check(Meds.status(c,med,third).taken()==2,"Two doses recorded");
+        check(!Meds.markAt(c,med,slots.get(3).key(),third),"Future slot rejected");
+        check(Meds.status(c,med,slots.get(3).due(zone)+60000L).missed()==1,"Missed dose");
+        check(Meds.history(c,med,day,slots.get(3).due(zone)+60000L).contains("Пропущено"),"Missed history");
+        List<Course.Plan> revision=Course.revise(med.plans(),day,day,Collections.singletonList(Course.Stage.interval(0,"Changed",480,120,3)));
+        Meds.Med revised=new Meds.Med(med.id(),med.name(),30,revision);Meds.put(c,revised);
+        check(Meds.status(c,revised,third).taken()==2,"Today's history preserved after edit");
+        check(Course.slots(revised.plans(),day.plusDays(1)).size()==3,"Next day applies edit");
+        Meds.Med legacy=new Meds.Med(7654323,"Legacy","old",9,0,30);
+        try(Store st=new Store(c)){check(st.markMed(legacy.id(),day.toEpochDay(),"legacy dose"),"Legacy journal fixture");}
+        check(Meds.status(c,legacy,first).taken()==1,"Legacy daily mark migration");
+        check(!Meds.markAt(c,legacy,Course.slots(legacy.plans(),day).get(0).key(),second),"Legacy duplicate blocked");
+        Meds.delete(c,revised.id());android.util.Log.i("iCanTests","ICAN_COURSE_TESTS_PASSED");
     }
     @Override public void onStart(){
         try{
@@ -102,7 +132,7 @@ public final class DashboardInstrumentation extends Instrumentation {
                 for(String k:g.model.keys){check(g.boxes.get(k).width()>0&&g.boxes.get(k).height()>0,"Nonempty "+k);}
                 a.finish();
             });
-            widgetTests(c);Bundle result=new Bundle();result.putString("stream","\nICAN_UI_TESTS_PASSED\nICAN_WIDGET_TESTS_PASSED\n");finish(Activity.RESULT_OK,result);
+            widgetTests(c);courseTests(c);Bundle result=new Bundle();result.putString("stream","\nICAN_UI_TESTS_PASSED\nICAN_WIDGET_TESTS_PASSED\n");finish(Activity.RESULT_OK,result);
         }catch(Throwable t){Bundle result=new Bundle();result.putString("stream","\nICAN_UI_TESTS_FAILED: "+android.util.Log.getStackTraceString(t)+"\n");finish(Activity.RESULT_CANCELED,result);}
     }
 }

@@ -14,7 +14,7 @@ public final class MedicineWidgetConfig extends Activity {
         if(info==null||!new ComponentName(this,MedicineWidget.class).equals(info.provider)){finish();return;}
         List<Meds.Med> meds=Meds.all(this);
         if(meds.isEmpty()){new AlertDialog.Builder(this).setTitle("Нет лекарств").setMessage("Добавьте расписание приёма в настройках iCan, затем добавьте виджет.").setPositiveButton("Открыть iCan",(d,w)->{startActivity(new Intent(this,MainActivity.class));finish();}).setNegativeButton("Отмена",(d,w)->finish()).setOnCancelListener(d->finish()).show();return;}
-        String[] names=meds.stream().map(m->m.name()+" · "+m.dose()+" · "+m.clock()).toArray(String[]::new);
+        String[] names=meds.stream().map(m->m.name()+" · "+m.summary()).toArray(String[]::new);
         new AlertDialog.Builder(this).setTitle("Какое лекарство отмечать?").setItems(names,(d,i)->{
             Meds.prefs(this).edit().putLong(HomeWidgets.pref(id),meds.get(i).id()).commit();
             HomeWidgets.update(this,manager,id,"medicine");HomeWidgets.schedule(this);

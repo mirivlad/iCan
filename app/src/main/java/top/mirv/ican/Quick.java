@@ -19,6 +19,11 @@ final class Quick {
     }
     static PendingIntent action(Context c,String key,long due){
         Actions.Item item=Actions.get(c,key);
+        if(item==null&&due==0)try{
+            Meds.Med m=Meds.get(c,Long.parseLong(key));if(m==null)return open(c);
+            Meds.Status state=Meds.status(c,m,System.currentTimeMillis());
+            if(!state.due())return open(c);due=state.active().key();
+        }catch(NumberFormatException e){return open(c);}
         if(item!=null&&item.input())return PendingIntent.getActivity(c,0,new Intent(c,EntryActivity.class).setData(Uri.parse("ican://entry/"+key)).putExtra("key",key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Intent i=new Intent(c,QuickReceiver.class).setAction(LOG).setData(Uri.parse("ican://log/"+key+"/"+due)).putExtra("key",key).putExtra("due",due);
         return PendingIntent.getBroadcast(c,0,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -42,7 +47,9 @@ final class Quick {
     static boolean log(Context c,String key,long due){
         boolean changed=false;
         Actions.Item item=Actions.get(c,key);if(item!=null){changed=Actions.log(c,item);}
-        else try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null){long target=due==0?m.today():due;if(Meds.dayKey(target)==LocalDate.now().toEpochDay()){changed=Meds.mark(c,m,target);if(changed||Meds.taken(c,m,target)){nm(c).cancel("med:"+m.id(),1);schedule(c,m);}}}}catch(NumberFormatException ignored){}
+        else try{Meds.Med m=Meds.get(c,Long.parseLong(key));if(m!=null&&due!=0){
+            changed=Meds.mark(c,m,due);if(changed){nm(c).cancel("med:"+m.id(),1);schedule(c,m);}
+        }}catch(NumberFormatException ignored){}
         String status=feedback(c,key,changed);
         // Keep confirmation visible in the shade, not just in a transient Toast.
         Meds.prefs(c).edit().putString("quick_status",status).putLong("quick_status_at",System.currentTimeMillis()).apply();
@@ -68,23 +75,50 @@ final class Quick {
         return PendingIntent.getBroadcast(c,0,new Intent(c,QuickReceiver.class).setAction(ALARM).setData(Uri.parse("ican://alarm/"+id)).putExtra("id",id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
     static void cancel(Context c,long id){c.getSystemService(AlarmManager.class).cancel(alarm(c,id));nm(c).cancel("med:"+id,1);}
-    static void scheduleAll(Context c){channels(c);for(Meds.Med m:Meds.all(c))schedule(c,m);shortcuts(c);Widget.refresh(c);}
+    static void scheduleAll(Context c){channels(c);for(Meds.Med m:Meds.all(c)){reconcile(c,m);schedule(c,m);}shortcuts(c);Widget.refresh(c);}
+    static void reconcile(Context c,Meds.Med m){
+        long now=System.currentTimeMillis();Meds.Status state=Meds.status(c,m,now);
+        for(android.service.notification.StatusBarNotification n:nm(c).getActiveNotifications()){
+            if(("med:"+m.id()).equals(n.getTag())&&(!state.due()||n.getNotification().extras.getLong("slot",-1)!=state.active().key()))nm(c).cancel("med:"+m.id(),1);
+        }
+        // Opening the app at the scheduled minute must not cancel the first reminder.
+        if(state.due()&&now-state.active().due(ZoneId.systemDefault())<60000L)notifyDose(c,m,state.active(),true);
+    }
+    static void reconcileAll(Context c){for(Meds.Med m:Meds.all(c))reconcile(c,m);}
+    static void notifyDose(Context c,Meds.Med m,Course.Slot slot,boolean quietRepeat){
+        if(!enabled(c))return;channels(c);android.os.Bundle extras=new android.os.Bundle();extras.putLong("slot",slot.key());
+        Notification n=new Notification.Builder(c,REMIND).setSmallIcon(R.drawable.ic_notify).setContentTitle("Пора принять лекарство")
+          .setContentText(m.name()+" — "+slot.dose()+" · "+slot.clock()).setContentIntent(open(c)).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(false)
+          .setOnlyAlertOnce(quietRepeat).addExtras(extras)
+          .addAction(new Notification.Action.Builder(null,"Принято",action(c,Long.toString(m.id()),slot.key())).build()).build();
+        nm(c).notify("med:"+m.id(),1,n);
+    }
     static void schedule(Context c,Meds.Med m){
-        long now=System.currentTimeMillis(),due=m.today(),next=m.due(LocalDate.now().plusDays(1));
-        long when=due;
-        if(Meds.taken(c,m,due))when=next;
-        else if(now>=due){long step=m.repeat()*60000L;when=due+((now-due)/step+1)*step;if(when>=next||when>=LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())when=next;}
+        long now=System.currentTimeMillis();ZoneId zone=ZoneId.systemDefault();
+        Meds.Status state=Meds.status(c,m,now);Course.Slot next=state.next(),active=state.active();
+        long when=next==null?Long.MAX_VALUE:next.due(zone);
+        if(state.due()&&next!=null&&active.day().equals(next.day())){
+            long due=active.due(zone),step=m.repeat()*60000L;
+            long repeat=due+((now-due)/step+1)*step;
+            if(repeat<when)when=repeat;
+        }
         AlarmManager a=c.getSystemService(AlarmManager.class);
-        if(Build.VERSION.SDK_INT<31||a.canScheduleExactAlarms())a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,alarm(c,m.id()));
-        else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,alarm(c,m.id()));
+        if(when==Long.MAX_VALUE){a.cancel(alarm(c,m.id()));return;}
+        try{
+            if(Build.VERSION.SDK_INT<31||a.canScheduleExactAlarms())a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,alarm(c,m.id()));
+            else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,alarm(c,m.id()));
+        }catch(SecurityException ex){a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,alarm(c,m.id()));}
     }
     static void onAlarm(Context c,long id){
-        Meds.Med m=Meds.get(c,id);if(m==null)return;long due=m.today(),now=System.currentTimeMillis();
-        Widget.refresh(c);if(now>=due&&!Meds.taken(c,m,due)&&enabled(c)){
-            channels(c);
-            Notification n=new Notification.Builder(c,REMIND).setSmallIcon(R.drawable.ic_notify).setContentTitle("Пора принять лекарство").setContentText(m.name()+" — "+m.dose()).setContentIntent(open(c)).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(false)
-              .addAction(new Notification.Action.Builder(null,"Принято",action(c,Long.toString(m.id()),due)).build()).build();
-            nm(c).notify("med:"+id,1,n);
-        }schedule(c,m);
+        Meds.Med m=Meds.get(c,id);if(m==null)return;long now=System.currentTimeMillis();
+        Meds.Status state=Meds.status(c,m,now);Course.Slot slot=state.active();
+        if(state.due()){
+            // A delayed alarm for a previous date must not notify outside today's schedule.
+            long elapsed=now-slot.due(ZoneId.systemDefault());
+            boolean hasLaterToday=state.next()!=null&&state.next().day().equals(slot.day());
+            if(elapsed<Math.min(m.repeat()*60000L,3600000L)||hasLaterToday)notifyDose(c,m,slot,false);
+            else reconcile(c,m);
+        }else nm(c).cancel("med:"+id,1);
+        schedule(c,m);refresh(c);
     }
 }

@@ -24,12 +24,11 @@ final class HomeWidgets {
             long medId=Meds.prefs(c).getLong(pref(id),-1);
             Meds.Med med=Meds.get(c,medId);
             if(med==null)return new State("Лекарство","—","Выбрать",R.drawable.widget_neutral,configure(c,id));
-            long due=med.due(Instant.ofEpochMilli(now).atZone(zone).toLocalDate());
-            boolean taken=Meds.taken(c,med,due);
-            // Keep clicks idempotent and do not accidentally record a different day
-            // if a launcher still displays yesterday's RemoteViews.
-            PendingIntent action=Quick.action(c,Long.toString(med.id()),due);
-            return new State(med.name(),taken?"✓":"✗",med.clock(),taken?R.drawable.widget_taken:R.drawable.widget_pending,action);
+            Meds.Status state=Meds.status(c,med,now);
+            int background=state.due()?R.drawable.widget_pending:state.taken()>0?R.drawable.widget_taken:R.drawable.widget_neutral;
+            if(state.total()==0)background=R.drawable.widget_neutral;
+            PendingIntent action=state.due()?Quick.action(c,Long.toString(med.id()),state.active().key()):Quick.open(c);
+            return new State(med.name(),state.total()==0?"—":state.progress(),state.detail(),background,action);
         }
         Actions.Item item=Actions.get(c,key);
         String title=switch(key){case "smoke"->"Сигареты";case "sleep"->"Сон";default->"Давление";};
@@ -73,7 +72,7 @@ final class HomeWidgets {
         return Math.min(midnight,dayBoundary);
     }
     static void schedule(Context c){
-        AppWidgetManager manager=AppWidgetManager.getInstance(c);boolean any=false;
+        AppWidgetManager manager=AppWidgetManager.getInstance(c);boolean any=!Meds.all(c).isEmpty()||!Meds.prefs(c).getString("shortcuts","").isEmpty();
         for(Class<?> type:PROVIDERS)if(manager.getAppWidgetIds(new ComponentName(c,type)).length>0)any=true;
         if(manager.getAppWidgetIds(new ComponentName(c,Widget.class)).length>0)any=true;
         PendingIntent alarm=PendingIntent.getBroadcast(c,0,new Intent(c,QuickReceiver.class).setAction(ROLLOVER),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -81,8 +80,8 @@ final class HomeWidgets {
         if(!any){am.cancel(alarm);return;}
         long next=nextRollover(System.currentTimeMillis(),Meds.prefs(c).getInt("boundary",5),ZoneId.systemDefault());
         try{
-            if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,alarm);
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,alarm);
-        }catch(SecurityException ex){am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,alarm);}
+            if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC,next,alarm);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC,next,alarm);
+        }catch(SecurityException ex){am.setAndAllowWhileIdle(AlarmManager.RTC,next,alarm);}
     }
 }

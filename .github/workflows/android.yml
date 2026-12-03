@@ -23,10 +23,11 @@ jobs:
       - name: Day boundary and CSV tests
         run: |
           mkdir -p /tmp/ican-tests
-          javac --release 17 -d /tmp/ican-tests app/src/main/java/top/mirv/ican/Day.java tests/DayTest.java app/src/main/java/top/mirv/ican/Finance.java tests/FinanceTest.java app/src/main/java/top/mirv/ican/DashboardDraft.java tests/DashboardDraftTest.java
+          javac --release 17 -d /tmp/ican-tests app/src/main/java/top/mirv/ican/Day.java tests/DayTest.java app/src/main/java/top/mirv/ican/Finance.java tests/FinanceTest.java app/src/main/java/top/mirv/ican/DashboardDraft.java tests/DashboardDraftTest.java app/src/main/java/top/mirv/ican/Course.java tests/CourseTest.java
           java -cp /tmp/ican-tests top.mirv.ican.DayTest
           java -cp /tmp/ican-tests top.mirv.ican.FinanceTest
           java -cp /tmp/ican-tests top.mirv.ican.DashboardDraftTest
+          java -cp /tmp/ican-tests top.mirv.ican.CourseTest
       - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:

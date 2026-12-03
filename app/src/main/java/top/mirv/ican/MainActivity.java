@@ -110,8 +110,10 @@ public final class MainActivity extends Activity {
         Actions.Item item=Actions.get(this,key);
         if(item!=null){if(item.input())startActivity(new Intent(this,EntryActivity.class).putExtra("key",key));else Quick.log(this,key,0);return;}
         try{Meds.Med m=Meds.get(this,Long.parseLong(key));if(m==null)return;
-            if(Meds.taken(this,m,m.today())){Toast.makeText(this,"Уже принято сегодня",Toast.LENGTH_SHORT).show();return;}
-            new AlertDialog.Builder(this).setTitle("Отметить приём?").setMessage(m.name()+" — "+m.dose()+" ("+m.clock()+")").setNegativeButton("Отмена",null).setPositiveButton("Принято",(d,w)->Quick.log(this,key,m.today())).show();
+            Meds.Status state=Meds.status(this,m,System.currentTimeMillis());
+            if(!state.due()){Toast.makeText(this,state.detail(),Toast.LENGTH_SHORT).show();return;}
+            Course.Slot slot=state.active();
+            new AlertDialog.Builder(this).setTitle("Отметить приём?").setMessage(m.name()+" — "+slot.dose()+" ("+slot.clock()+")").setNegativeButton("Отмена",null).setPositiveButton("Принято",(d,w)->Quick.log(this,key,slot.key())).show();
         }catch(NumberFormatException ignored){}
     }
     String latest(String kind){List<Store.Event> rows=store.events("kind=?",new String[]{kind},"1");if(rows.isEmpty())return "—";Store.Event e=rows.get(0);return switch(kind){case "bp"->n(e.a())+"/"+n(e.b())+(e.c()==null?"":" · "+n(e.c()));default->n(e.a());};}
@@ -124,20 +126,20 @@ public final class MainActivity extends Activity {
             if(i.input())return switch(i.kind()){case "med"->"";case "bp"->latest("bp");case "pulse"->{List<Store.Event> v=store.events("(kind='pulse' AND a IS NOT NULL) OR (kind='bp' AND c IS NOT NULL)",null,"1");yield (v.isEmpty()?"—":n(v.get(0).kind().equals("bp")?v.get(0).c():v.get(0).a()))+" "+i.unit();}default->latest(i.kind())+" "+i.unit();};
             return Integer.toString(count(i.kind(),today()));
         }
-        try{Meds.Med m=Meds.get(this,Long.parseLong(key));if(m!=null)return (Meds.taken(this,m,m.today())?"✓ ":"")+m.clock()+" · "+m.dose();}catch(NumberFormatException ignored){}
+        try{Meds.Med m=Meds.get(this,Long.parseLong(key));if(m!=null){Meds.Status state=Meds.status(this,m,System.currentTimeMillis());return state.progress()+" · "+state.detail();}}catch(NumberFormatException ignored){}
         return "";
     }
     LinearLayout tile(String key){
         LinearLayout l=vertical();String title=Actions.title(this,key),value=tileValue(key);Actions.Item item=Actions.get(this,key);String kind=item==null?"med":item.kind();
         int fill=tileColor(kind),ink=kind.equals("smoke")?Color.WHITE:INK,muted=kind.equals("smoke")?0xffc5e7df:MUTED;
-        boolean taken=false;if(item==null)try{Meds.Med m=Meds.get(this,Long.parseLong(key));taken=m!=null&&Meds.taken(this,m,m.today());}catch(NumberFormatException ignored){}
+        boolean taken=false;if(item==null)try{Meds.Med m=Meds.get(this,Long.parseLong(key));if(m!=null){Meds.Status state=Meds.status(this,m,System.currentTimeMillis());taken=state.taken()>0&&!state.due()&&state.total()>0;fill=state.due()?0xffa52f37:taken?0xff287b53:0xff666b73;ink=Color.WHITE;muted=0xffeeeeee;}}catch(NumberFormatException ignored){}
         l.setBackground(ripple(fill,20));l.setPadding(dp(compact?9:12),dp(compact?7:10),dp(compact?9:12),dp(compact?7:10));l.setMinimumHeight(dp(compact?84:103));
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);TextView glyph=label(Actions.icon(this,key),22,ink,false);top.addView(glyph,new LinearLayout.LayoutParams(0,-2,1));
         TextView add=label(editing?"":taken?"✓":"+",21,ink,true);top.addView(add);l.addView(top);
-        String main=kind.equals("smoke")?value+" / "+baseline():item==null?(taken?"Принято":value):value.isEmpty()?"+":value;
+        String main=kind.equals("smoke")?value+" / "+baseline():item==null?value:value.isEmpty()?"+":value;
         TextView big=label(main,(editing&&draft!=null?draft.width(key):Actions.span(this,key))==2?18:22,ink,true);big.setMaxLines(2);l.addView(big);
         TextView caption=label(title,13,ink,false);caption.setMaxLines(2);l.addView(caption);
-        if(kind.equals("smoke")&&price()>0)line(l,money(count("smoke",today())*price()),12,muted,false);if(item==null&&taken)line(l,value.replace("✓ ",""),12,muted,false);
+        if(kind.equals("smoke")&&price()>0)line(l,money(count("smoke",today())*price()),12,muted,false);
         l.setFocusable(true);l.setContentDescription(title+", "+main);l.setOnClickListener(v->{if(!editing)perform(key);});
         if(!editing)l.setOnLongClickListener(v->{beginEdit();return true;});
         return l;
@@ -210,6 +212,7 @@ public final class MainActivity extends Activity {
     void journal(){
         LinearLayout tools=card("");pair(tools,"⌕ Поиск и фильтр",this::journalFilter,"Сбросить",()->{journalKind="";journalQuery="";journalLimit=100;render();});
         if(!journalKind.isEmpty()||!journalQuery.isEmpty())line(tools,"Фильтр: "+(journalKind.isEmpty()?"Все":eventIcon(journalKind))+" "+journalQuery,13,MUTED,false);
+        if(journalKind.isEmpty()||journalKind.equals("med"))if(!Meds.all(this).isEmpty())action(tools,"Расписание и пропущенные приёмы",this::medHistory,false);
         List<Store.Event> events=store.events(journalKind.isEmpty()?null:"kind=?",journalKind.isEmpty()?null:new String[]{journalKind},journalQuery.isEmpty()?Integer.toString(journalLimit+1):null);
         LocalDate previous=null;LinearLayout c=null;int shown=0;boolean more=false;
         for(Store.Event e:events){
@@ -400,9 +403,9 @@ public final class MainActivity extends Activity {
             case "Лекарства" -> {
         c=card("Лекарства");
         CheckBox showMeds=new CheckBox(this);showMeds.setText("Показывать кнопки лекарств");showMeds.setChecked(Actions.medVisible(this));showMeds.setOnCheckedChangeListener((b,v)->{prefs.edit().putBoolean("med_visible",v).apply();Quick.refresh(this);});c.addView(showMeds);
-        for(Meds.Med m:Meds.all(this)){LinearLayout row=new LinearLayout(this);CheckBox show=new CheckBox(this);show.setContentDescription("Показывать "+m.name());show.setChecked(prefs.getBoolean("med_show_"+m.id(),true));show.setOnCheckedChangeListener((b,v)->{prefs.edit().putBoolean("med_show_"+m.id(),v).apply();Quick.refresh(this);});row.addView(show);row.addView(button(m.name()+" • "+m.dose()+" • "+m.clock(),()->medEdit(m),false),new LinearLayout.LayoutParams(0,-2,1));c.addView(row);}
+        for(Meds.Med m:Meds.all(this)){LinearLayout row=new LinearLayout(this);CheckBox show=new CheckBox(this);show.setContentDescription("Показывать "+m.name());show.setChecked(prefs.getBoolean("med_show_"+m.id(),true));show.setOnCheckedChangeListener((b,v)->{prefs.edit().putBoolean("med_show_"+m.id(),v).apply();Quick.refresh(this);});row.addView(show);row.addView(button(m.name()+" • "+m.summary(),()->medEdit(m),false),new LinearLayout.LayoutParams(0,-2,1));c.addView(row);}
         action(c,"+ Лекарство",()->medEdit(null),true);
-        line(c,"Скрытие кнопок не отключает напоминания. Повтор до отметки о приёме, в пределах календарного дня. Напоминания могут задерживаться Android.",13,MUTED,false);
+        line(c,"Скрытие кнопок не отключает напоминания. Повтор между запланированными приёмами; после последнего приёма дня повторы отключены. При переходе на летнее время несуществующие местные часы не переносятся автоматически. Напоминания могут задерживаться Android.",13,MUTED,false);
             }
             case "Уведомления и виджеты" -> {
         c=card("Разрешения");
@@ -453,18 +456,19 @@ public final class MainActivity extends Activity {
             Actions.put(this,new Actions.Item(old==null?"custom_"+UUID.randomUUID().toString().replace("-",""):old.key(),n,ic,kind,a,kind.equals("water")?"мл":"",old==null||old.enabled()));Quick.refresh(this);d.dismiss();render();
         }catch(IllegalArgumentException ex){Toast.makeText(this,"Проверьте значения",Toast.LENGTH_SHORT).show();}}));d.show();
     }
-    void medEdit(Meds.Med old){
-        LinearLayout l=form();EditText name=field(l,"Название",old==null?"":old.name(),false),dose=field(l,"Доза (как назначено)",old==null?"":old.dose(),false);
-        line(l,"Время ежедневного приёма",15,INK,true);TimePicker clock=new TimePicker(this);clock.setIs24HourView(true);clock.setHour(old==null?7:old.hour());clock.setMinute(old==null?0:old.minute());l.addView(clock);
-        EditText repeat=field(l,"Повтор напоминания через, мин.",old==null?"30":Integer.toString(old.repeat()),true);
-        ScrollView sc=new ScrollView(this);sc.addView(l);
-        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(old==null?"Добавить лекарство":"Настройка лекарства").setView(sc).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null);
-        if(old!=null)builder.setNeutralButton("Удалить",(di,w)->new AlertDialog.Builder(this).setTitle("Удалить расписание?").setMessage("История приёма останется.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,x)->{Quick.cancel(this,old.id());Meds.delete(this,old.id());Quick.refresh(this);render();}).show());
-        AlertDialog d=builder.create();d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{
-            String n=name.getText().toString().trim(),q=dose.getText().toString().trim();double r=value(repeat,5,1440);if(n.isEmpty()||q.isEmpty()||r!=Math.rint(r))throw new IllegalArgumentException();
-            long id=old==null?System.currentTimeMillis():old.id();Meds.Med m=new Meds.Med(id,n,q,clock.getHour(),clock.getMinute(),(int)r);if(old!=null)Quick.cancel(this,id);Meds.put(this,m);if(editing&&tab==0)Actions.addHome(this,Long.toString(id));Quick.schedule(this,m);Quick.refresh(this);d.dismiss();render();permission();
-        }catch(IllegalArgumentException ex){Toast.makeText(this,"Проверьте значения",Toast.LENGTH_LONG).show();}}));d.show();
+    void medHistory(){
+        List<Meds.Med> meds=Meds.all(this);if(meds.isEmpty())return;
+        String[] names=meds.stream().map(Meds.Med::name).toArray(String[]::new);
+        new AlertDialog.Builder(this).setTitle("История расписания").setItems(names,(d,i)->medHistoryDay(meds.get(i),LocalDate.now())).show();
     }
+    void medHistoryDay(Meds.Med med,LocalDate day){
+        new DatePickerDialog(this,(v,y,m,d)->{
+            LocalDate date=LocalDate.of(y,m+1,d);
+            new AlertDialog.Builder(this).setTitle(med.name()+" · "+date).setMessage(Meds.history(this,med,date,System.currentTimeMillis())).setNegativeButton("Закрыть",null).setPositiveButton("Другой день",(x,w)->medHistoryDay(med,date)).show();
+        },day.getYear(),day.getMonthValue()-1,day.getDayOfMonth()).show();
+    }
+    void medicationSaved(long id){if(editing&&tab==0)Actions.addHome(this,Long.toString(id));}
+    void medEdit(Meds.Med old){new MedicationEditor(this,old).show();}
     void shortcutDialog(){
         List<String> keys=Actions.keys(this);
         Set<String> selected=new LinkedHashSet<>(Arrays.asList(prefs.getString("shortcuts","").split(",")));selected.retainAll(keys);
