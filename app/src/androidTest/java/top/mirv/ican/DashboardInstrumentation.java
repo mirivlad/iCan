@@ -85,7 +85,7 @@ public final class DashboardInstrumentation extends Instrumentation {
         check(!Meds.markAt(c,med,slots.get(3).key(),third),"Future slot rejected");
         check(Meds.status(c,med,slots.get(3).due(zone)+60000L).missed()==1,"Missed dose");
         check(Meds.history(c,med,day,slots.get(3).due(zone)+60000L).contains("Пропущено"),"Missed history");
-        List<Course.Plan> revision=Course.revise(med.plans(),day,day,Collections.singletonList(Course.Stage.interval(0,"Changed",480,120,3)));
+        List<Course.Plan> revision=Course.revise(med.plans(),day,day,Collections.singletonList(Course.Stage.interval(0,"Changed",480,120,3)),third,zone);
         Meds.Med revised=new Meds.Med(med.id(),med.name(),30,revision);Meds.put(c,revised);
         check(Meds.status(c,revised,third).taken()==2,"Today's history preserved after edit");
         check(Course.slots(revised.plans(),day.plusDays(1)).size()==3,"Next day applies edit");
@@ -106,6 +106,16 @@ public final class DashboardInstrumentation extends Instrumentation {
         check(!Meds.markAt(c,night,spill.key(),after),"No duplicate overnight dose");
         check(Meds.status(c,night,after).taken()==1,"Next calendar day count");
         check(Meds.status(c,night,after).next()==null,"Final overnight dose ends course");
+        List<Course.Plan> corrected=Course.revise(night.plans(),day.plusDays(1),day,Collections.singletonList(Course.Stage.interval(3,"X",420,120,6)),day.plusDays(1).atTime(7,38).atZone(zone).toInstant().toEpochMilli(),zone);
+        Meds.put(c,new Meds.Med(night.id(),night.name(),30,corrected));
+        Meds.Med fixed=Meds.get(c,night.id());
+        long morning=day.plusDays(1).atTime(7,38).atZone(zone).toInstant().toEpochMilli();
+        Meds.Status morningState=Meds.status(c,fixed,morning);
+        check(morningState.taken()==1&&morningState.total()==7,"Night mark survives current day revision");
+        check(morningState.due()&&morningState.active().clock().equals("07:00"),"Morning dose is markable");
+        check(Meds.markAt(c,fixed,morningState.active().key(),morning),"Mark morning dose independently");
+        check(Meds.status(c,fixed,morning).taken()==2,"Both marks preserved");
+        check(!Meds.markAt(c,fixed,morningState.active().key(),morning),"No duplicate morning dose");
         Meds.delete(c,night.id());
         Meds.delete(c,revised.id());android.util.Log.i("iCanTests","ICAN_COURSE_TESTS_PASSED");
     }

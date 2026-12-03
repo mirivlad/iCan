@@ -41,7 +41,7 @@ final class MedicationEditor {
             public void onNothingSelected(android.widget.AdapterView<?> p){}
             public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(ready)draw();}
         });
-        if(old!=null){TextView hint=new TextView(a);hint.setText("Если курс уже действует, сегодняшние приёмы останутся прежними. Изменения расписания вступят в силу завтра.");l.addView(hint);}
+        if(old!=null){TextView hint=new TextView(a);hint.setText("Если прошедшие приёмы текущего дня курса не меняются, новое расписание вступит в силу сегодня. Иначе — завтра. Ночные приёмы предыдущего дня сохраняются.");l.addView(hint);}
         AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(old==null?"Добавить лекарство":"Настройка лекарства").setView(a.scrollForm(l)).setNegativeButton("Отмена",null).setPositiveButton("Предпросмотр",null);
         if(old!=null)b.setNeutralButton("Удалить",(di,w)->new AlertDialog.Builder(a).setTitle("Удалить расписание?").setMessage("Фактические записи останутся в журнале.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,z)->{Quick.cancel(a,old.id());Meds.delete(a,old.id());Quick.refresh(a);a.render();}).show());
         editor=b.create();editor.setOnShowListener(v->editor.getButton(-1).setOnClickListener(w->preview()));editor.show();ready=true;draw();
@@ -99,16 +99,33 @@ final class MedicationEditor {
             if(mode.getSelectedItemPosition()!=3&&(stages.size()!=1||stages.get(0).days()!=0))throw new IllegalArgumentException("Настройте один бессрочный этап");
             if(mode.getSelectedItemPosition()==0&&stages.get(0).minutes().size()!=1)throw new IllegalArgumentException("Укажите один час");
             if(mode.getSelectedItemPosition()==2){List<Integer> t=stages.get(0).minutes();if(t.size()>2)for(int i=2;i<t.size();i++)if(t.get(i)-t.get(i-1)!=t.get(1)-t.get(0))throw new IllegalArgumentException("Настройте одинаковый интервал");}
-            List<Course.Plan> plans=old==null?Collections.singletonList(new Course.Plan(today,start,stages)):Course.revise(old.plans(),today,start,stages);
+            List<Course.Plan> plans=old==null?Collections.singletonList(new Course.Plan(today,start,stages)):Course.revise(old.plans(),today,start,stages,System.currentTimeMillis(),ZoneId.systemDefault());
             Course.Plan plan=plans.get(plans.size()-1);
             StringBuilder b=new StringBuilder("Начало курса: "+start+"\nРасписание действует с "+plan.effective()+"\n\n");
-            if(old!=null&&plan.effective().isAfter(today))b.append("Сегодня без изменений:\n").append(Meds.history(a,old,today,System.currentTimeMillis())).append("\n");
+
             LocalDate cursor=start;
             for(int i=0;i<stages.size();i++){Course.Stage s=stages.get(i);b.append("Этап ").append(i+1).append(": ").append(cursor).append(" — ").append(s.days()==0?"бессрочно":cursor.plusDays(s.days()-1).toString()).append("\n").append(s.dose()).append(" · ").append(s.minutes().size()).append(" в день\n").append(clocks(s.minutes())).append("\n");if(s.minutes().get(s.minutes().size()-1)>=1440)b.append("(+1) — на следующий календарный день. Последний приём этапа: ").append(s.days()==0?"на следующий день после каждого начала":cursor.plusDays(s.days()).toString()).append("\n");b.append("\n");if(s.days()!=0)cursor=cursor.plusDays(s.days());}
             long id=old==null?System.currentTimeMillis():old.id();Meds.Med med=new Meds.Med(id,n,r,plans);
+            if(old!=null){
+                StringBuilder summary=new StringBuilder(plan.effective().isAfter(today)?"Сегодня без изменений:\n":"Сегодня после изменения:\n");
+                summary.append("Всего по расписанию на календарный день: ").append(Course.calendarSlots(plans,today).size()).append("\n");
+                summary.append(Meds.history(a,med,today,System.currentTimeMillis())).append("\n");
+                boolean carry=Course.calendarSlots(plans,today).stream().anyMatch(slot->slot.day().isBefore(today));
+                if(carry)summary.append("Ночные приёмы предыдущего дня курса сохранены. Проверьте общее число приёмов и интервалы по назначенной схеме.\n\n");
+                b.insert(b.indexOf("\n\n")+2,summary);
+            }
             new AlertDialog.Builder(a).setTitle("Календарь курса").setMessage(b.toString()).setNegativeButton("Назад",null).setPositiveButton("Сохранить",(d,w)->{
                 if(!LocalDate.now().equals(today)){error(new IllegalArgumentException("Дата изменилась. Повторите предпросмотр."));return;}
-                if(old!=null)Quick.cancel(a,id);Meds.put(a,med);a.medicationSaved(id);Quick.scheduleAll(a);editor.dismiss();a.render();a.permission();
+                if(old!=null){
+                    try{
+                        Meds.Med current=Meds.get(a,id);
+                        if(current==null||!current.plans().equals(old.plans())||!Course.revise(current.plans(),today,start,stages,System.currentTimeMillis(),ZoneId.systemDefault()).equals(plans)){
+                            error(new IllegalArgumentException("Расписание изменилось. Повторите предпросмотр."));return;
+                        }
+                    }catch(IllegalArgumentException ex){error(ex);return;}
+                    Quick.cancel(a,id);
+                }
+                Meds.put(a,med);a.medicationSaved(id);Quick.scheduleAll(a);editor.dismiss();a.render();a.permission();
             }).show();
         }catch(IllegalArgumentException ex){error(ex);}
     }

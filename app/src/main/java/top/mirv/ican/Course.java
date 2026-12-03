@@ -69,11 +69,19 @@ final class Course {
             if(next==null)return null;date=next.effective();
         }return null;
     }
-    static List<Plan> revise(List<Plan> old,LocalDate today,LocalDate start,List<Stage> stages){
-        LocalDate effective=today.plusDays(1);
+    static List<Plan> revise(List<Plan> old,LocalDate today,LocalDate start,List<Stage> stages,long now,ZoneId zone){
+        // Keep elapsed slots of today's course day immutable, including their journal keys.
+        // A carry-over from yesterday belongs to yesterday's plan, not today's.
+        Plan candidate=new Plan(today,start,stages);
+        List<Slot> updated=slots(Collections.singletonList(candidate),today);
+        boolean applyToday=true;
+        for(Slot slot:slots(old,today)){
+            if(slot.due(zone)<=now&&(slot.ordinal()>=updated.size()||!slot.equals(updated.get(slot.ordinal())))){
+                applyToday=false;break;
+            }
+        }
+        LocalDate effective=applyToday?today:today.plusDays(1);
         List<Plan> result=new ArrayList<>();for(Plan p:old)if(p.effective().isBefore(effective))result.add(p);
-        if(calendarSlots(result,today).isEmpty()&&slots(result,today).isEmpty())effective=today;
-        final LocalDate cutoff=effective;result.removeIf(p->!p.effective().isBefore(cutoff));
         Plan replacement=new Plan(effective,start,stages);
         Plan prior=plan(result,effective.minusDays(1));
         if(prior!=null)checkTransition(prior.stage(effective.minusDays(1)),replacement.stage(effective));
