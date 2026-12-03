@@ -17,7 +17,7 @@ final class Meds {
     }
     record Status(LocalDate day,Course.Slot active,Course.Slot next,int taken,int total,int missed,boolean due) {
         String progress(){return taken+"/"+total;}
-        String detail(){return due?active.clock()+" · пора":next!=null?next.clock()+(next.day().equals(day)?"":" · "+next.day().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))):total>0?"На сегодня всё":"Курс не активен";}
+        String detail(){return due?active.clock()+" · пора":next!=null?next.clock()+(next.calendarDay().equals(day)?"":" · "+next.calendarDay().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM"))):total>0?"На сегодня всё":"Курс не активен";}
     }
     static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("settings",0);}
     static List<Med> all(Context c){
@@ -46,7 +46,7 @@ final class Meds {
     static boolean taken(Store s,Med m,Course.Slot slot){return s.medTaken(m.id(),slot.key())||(slot.ordinal()==0&&s.medTaken(m.id(),slot.day().toEpochDay()));}
     static boolean taken(Context c,Med m,Course.Slot slot){try(Store s=new Store(c)){return taken(s,m,slot);}}
     static Status status(Context c,Med m,long now){
-        ZoneId zone=ZoneId.systemDefault();LocalDate day=Instant.ofEpochMilli(now).atZone(zone).toLocalDate();List<Course.Slot> slots=Course.slots(m.plans(),day);
+        ZoneId zone=ZoneId.systemDefault();LocalDate day=Instant.ofEpochMilli(now).atZone(zone).toLocalDate();List<Course.Slot> slots=Course.calendarSlots(m.plans(),day);
         Course.Slot active=null,next=null;int n=0,missed=0;
         try(Store s=new Store(c)){for(Course.Slot slot:slots){boolean done=taken(s,m,slot);if(done)n++;
             if(!slot.valid(zone)){if(!done&&slot.due(zone)<=now)missed++;continue;}
@@ -54,11 +54,15 @@ final class Meds {
             else if(!done&&next==null)next=slot;}
             boolean due=active!=null&&!taken(s,m,active);
             if(next==null){
-                next=Course.nextDay(m.plans(),day);
-                while(next!=null&&!next.valid(zone)){
-                    LocalDate nextDate=next.day();next=null;
-                    for(Course.Slot candidate:Course.slots(m.plans(),nextDate))if(candidate.valid(zone)){next=candidate;break;}
-                    if(next==null)next=Course.nextDay(m.plans(),nextDate);
+                // A late slot of today's course day may occur tomorrow, even on the last course day.
+                for(Course.Slot candidate:Course.slots(m.plans(),day))if(candidate.valid(zone)&&candidate.due(zone)>now&&!taken(s,m,candidate)){next=candidate;break;}
+                if(next==null){
+                    Course.Slot first=Course.nextDay(m.plans(),day);
+                    while(first!=null&&next==null){
+                        LocalDate nextDate=first.day();
+                        for(Course.Slot candidate:Course.slots(m.plans(),nextDate))if(candidate.valid(zone)&&candidate.due(zone)>now&&!taken(s,m,candidate)){next=candidate;break;}
+                        if(next==null)first=Course.nextDay(m.plans(),nextDate);
+                    }
                 }
             }
             return new Status(day,active,next,n,slots.size(),missed,due);}
@@ -72,9 +76,9 @@ final class Meds {
         }
     }
     static String history(Context c,Med m,LocalDate date,long now){
-        List<Course.Slot> slots=Course.slots(m.plans(),date);StringBuilder b=new StringBuilder();Course.Plan plan=Course.plan(m.plans(),date);
+        List<Course.Slot> slots=Course.calendarSlots(m.plans(),date);StringBuilder b=new StringBuilder();Course.Plan plan=Course.plan(m.plans(),date);
         boolean unknown=plan!=null&&plan.effective().equals(Course.LEGACY)&&date.isBefore(LocalDate.now());
-        try(Store s=new Store(c)){for(int i=0;i<slots.size();i++){Course.Slot slot=slots.get(i);boolean passed=i+1<slots.size()?slots.get(i+1).due(ZoneId.systemDefault())<=now:date.isBefore(LocalDate.now());
+        try(Store s=new Store(c)){for(int i=0;i<slots.size();i++){Course.Slot slot=slots.get(i);boolean passed=i+1<slots.size()?slots.get(i+1).due(ZoneId.systemDefault())<=now:date.isBefore(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate());
             b.append(slot.clock()).append(" · ").append(slot.dose()).append(" · ").append(taken(s,m,slot)?"Принято":!slot.valid(ZoneId.systemDefault())?"Нет местного времени (перевод часов)":passed?(unknown?"Нет отметки (старое расписание)":"Пропущено"):slot.due(ZoneId.systemDefault())<=now?"Ожидает отметки":"Запланировано").append('\n');}}
         return b.length()==0?"Нет запланированных приёмов":b.toString();
     }

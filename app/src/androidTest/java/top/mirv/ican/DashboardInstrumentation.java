@@ -93,6 +93,20 @@ public final class DashboardInstrumentation extends Instrumentation {
         try(Store st=new Store(c)){check(st.markMed(legacy.id(),day.toEpochDay(),"legacy dose"),"Legacy journal fixture");}
         check(Meds.status(c,legacy,first).taken()==1,"Legacy daily mark migration");
         check(!Meds.markAt(c,legacy,Course.slots(legacy.plans(),day).get(0).key(),second),"Legacy duplicate blocked");
+        Course.Stage overnight=Course.Stage.interval(1,"X",900,120,6);
+        Meds.Med night=new Meds.Med(7654324,"Night",30,Collections.singletonList(new Course.Plan(day,day,Collections.singletonList(overnight))));
+        Meds.put(c,night);night=Meds.get(c,night.id());
+        long late=day.atTime(23,5).atZone(zone).toInstant().toEpochMilli();
+        Course.Slot spill=Course.slots(night.plans(),day).get(5);
+        check(Meds.status(c,night,late).next().key()==spill.key(),"Next alarm crosses midnight");
+        check(!Meds.markAt(c,night,spill.key(),late),"No early overnight dose");
+        long after=spill.due(zone)+60000L;
+        check(Meds.status(c,night,after).active().key()==spill.key(),"Overnight slot active");
+        check(Meds.markAt(c,night,spill.key(),after),"Overnight dose recorded");
+        check(!Meds.markAt(c,night,spill.key(),after),"No duplicate overnight dose");
+        check(Meds.status(c,night,after).taken()==1,"Next calendar day count");
+        check(Meds.status(c,night,after).next()==null,"Final overnight dose ends course");
+        Meds.delete(c,night.id());
         Meds.delete(c,revised.id());android.util.Log.i("iCanTests","ICAN_COURSE_TESTS_PASSED");
     }
     @Override public void onStart(){

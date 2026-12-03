@@ -24,7 +24,17 @@ final class CourseTest {
         check(slot.due(ZoneOffset.UTC)!=slot.due(ZoneId.of("Europe/Amsterdam")),"Local clock follows zone");
         check(slot.key()>1000000000L,"Does not overlap legacy day key");
         check(!new Course.Slot(LocalDate.of(2026,3,29),0,150,"X").valid(ZoneId.of("Europe/Amsterdam")),"Nonexistent DST clock");
-        bad(()->Course.Stage.interval(1,"A",1380,120,2));
+        Course.Stage overnight=Course.Stage.interval(3,"X",900,120,6);
+        List<Course.Plan> night=Collections.singletonList(new Course.Plan(start,start,Collections.singletonList(overnight)));
+        check(overnight.minutes().equals(Arrays.asList(900,1020,1140,1260,1380,1500)),"Cross midnight");
+        check(Course.calendarSlots(night,start).size()==5,"Partial first calendar day");
+        check(Course.calendarSlots(night,start.plusDays(1)).size()==6,"Six calendar slots on second day");
+        Course.Slot spill=Course.calendarSlots(night,start.plusDays(1)).get(0);
+        check(spill.clock().equals("01:00")&&spill.day().equals(start)&&spill.calendarDay().equals(start.plusDays(1)),"Overnight slot identity");
+        check(Course.calendarSlots(night,start.plusDays(3)).size()==1,"Final overnight slot retained");
+        check(Course.calendarSlots(night,start.plusDays(4)).isEmpty(),"Course completed after spill");
+        bad(()->Course.Stage.interval(1,"A",1380,720,3));
+        bad(()->new Course.Plan(start,start,Arrays.asList(overnight,Course.Stage.interval(1,"Y",30,120,2))));
         bad(()->new Course.Stage(1,"A",Arrays.asList(420,420)));
         bad(()->new Course.Stage(1,"A",Arrays.asList(600,420)));
         bad(()->new Course.Plan(start,start,Arrays.asList(new Course.Stage(0,"A",Arrays.asList(420)),stages.get(0))));

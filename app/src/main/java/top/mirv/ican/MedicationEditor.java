@@ -46,13 +46,13 @@ final class MedicationEditor {
         if(old!=null)b.setNeutralButton("Удалить",(di,w)->new AlertDialog.Builder(a).setTitle("Удалить расписание?").setMessage("Фактические записи останутся в журнале.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,z)->{Quick.cancel(a,old.id());Meds.delete(a,old.id());Quick.refresh(a);a.render();}).show());
         editor=b.create();editor.setOnShowListener(v->editor.getButton(-1).setOnClickListener(w->preview()));editor.show();ready=true;draw();
     }
-    static String clock(int m){return String.format(Locale.ROOT,"%02d:%02d",m/60,m%60);}
+    static String clock(int m){return String.format(Locale.ROOT,"%02d:%02d",(m%1440)/60,m%60)+(m>=1440?" (+1)":"");}
     static String clocks(List<Integer> times){List<String> s=new ArrayList<>();for(int m:times)s.add(clock(m));return String.join(", ",s);}
     static int minute(String text){
         String[] parts=text.trim().split(":",-1);if(parts.length!=2||!parts[0].matches("[0-9]{1,2}")||!parts[1].matches("[0-9]{2}"))throw new IllegalArgumentException("Введите время в формате ЧЧ:ММ");
         int h=Integer.parseInt(parts[0]),m=Integer.parseInt(parts[1]);if(h>23||m>59)throw new IllegalArgumentException("Некорректное время");return h*60+m;
     }
-    static List<Integer> parseTimes(String text){List<Integer> t=new ArrayList<>();for(String s:text.split(",",-1))t.add(minute(s));return t;}
+    static List<Integer> parseTimes(String text){List<Integer> t=new ArrayList<>();for(String raw:text.split(",",-1)){String s=raw.trim();boolean tomorrow=s.endsWith("(+1)");if(tomorrow)s=s.substring(0,s.length()-4).trim();t.add(minute(s)+(tomorrow?1440:0));}return t;}
     int integer(EditText e,int min,int max){double x=a.value(e,min,max);if(x!=Math.rint(x))throw new IllegalArgumentException("Требуется целое число");return (int)x;}
     void draw(){
         list.removeAllViews();int selected=mode.getSelectedItemPosition();boolean multi=selected==3;
@@ -74,7 +74,7 @@ final class MedicationEditor {
         EditText days=multi?a.field(l,"Дней (0 — бессрочно)",prev==null?"1":Integer.toString(prev.days()),true):null;
         Spinner type=new Spinner(a);type.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,new String[]{"Список часов","Через интервалы"}));if(multi){l.addView(type);type.setSelection(0);}
         LinearLayout inputs=a.vertical();l.addView(inputs);
-        EditText times=a.field(inputs,selected==0?"Время (ЧЧ:ММ)":"Время через запятую (ЧЧ:ММ)",prev==null?"07:00":clocks(prev.minutes()),false);
+        EditText times=a.field(inputs,selected==0?"Время (ЧЧ:ММ)":"Время через запятую (ЧЧ:ММ, после полуночи: 01:00 (+1))",prev==null?"07:00":clocks(prev.minutes()),false);
         EditText first=a.field(inputs,"Первый приём (ЧЧ:ММ)",prev==null?"07:00":clock(prev.minutes().get(0)),false);
         int delta=prev!=null&&prev.minutes().size()>1?prev.minutes().get(1)-prev.minutes().get(0):120;
         EditText interval=a.field(inputs,"Интервал, минут",Integer.toString(delta),true);
@@ -104,7 +104,7 @@ final class MedicationEditor {
             StringBuilder b=new StringBuilder("Начало курса: "+start+"\nРасписание действует с "+plan.effective()+"\n\n");
             if(old!=null&&plan.effective().isAfter(today))b.append("Сегодня без изменений:\n").append(Meds.history(a,old,today,System.currentTimeMillis())).append("\n");
             LocalDate cursor=start;
-            for(int i=0;i<stages.size();i++){Course.Stage s=stages.get(i);b.append("Этап ").append(i+1).append(": ").append(cursor).append(" — ").append(s.days()==0?"бессрочно":cursor.plusDays(s.days()-1).toString()).append("\n").append(s.dose()).append(" · ").append(s.minutes().size()).append(" в день\n").append(clocks(s.minutes())).append("\n\n");if(s.days()!=0)cursor=cursor.plusDays(s.days());}
+            for(int i=0;i<stages.size();i++){Course.Stage s=stages.get(i);b.append("Этап ").append(i+1).append(": ").append(cursor).append(" — ").append(s.days()==0?"бессрочно":cursor.plusDays(s.days()-1).toString()).append("\n").append(s.dose()).append(" · ").append(s.minutes().size()).append(" в день\n").append(clocks(s.minutes())).append("\n");if(s.minutes().get(s.minutes().size()-1)>=1440)b.append("(+1) — на следующий календарный день. Последний приём этапа: ").append(s.days()==0?"на следующий день после каждого начала":cursor.plusDays(s.days()).toString()).append("\n");b.append("\n");if(s.days()!=0)cursor=cursor.plusDays(s.days());}
             long id=old==null?System.currentTimeMillis():old.id();Meds.Med med=new Meds.Med(id,n,r,plans);
             new AlertDialog.Builder(a).setTitle("Календарь курса").setMessage(b.toString()).setNegativeButton("Назад",null).setPositiveButton("Сохранить",(d,w)->{
                 if(!LocalDate.now().equals(today)){error(new IllegalArgumentException("Дата изменилась. Повторите предпросмотр."));return;}
